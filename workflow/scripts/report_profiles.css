@@ -2,7 +2,17 @@
 .profile-comparison-legend button{font:inherit;color:inherit;line-height:inherit;background:var(--legend-tint);border:1px solid var(--legend-border);border-radius:4px;padding:3px 6px;margin:-3px -6px;cursor:pointer;transition:opacity .15s ease,background .15s ease}
 .profile-comparison-legend button.is-highlighted{background:var(--legend-active)}
 .profile-comparison-legend button:focus-visible{outline:2px solid #2a6cbd;outline-offset:3px}
+.profile-size-chart{position:relative}
 .profile-size-chart svg{display:block;width:100%;height:auto}
+.profile-size-cursor{position:absolute;width:0;border-left:1px dashed #65778a;pointer-events:none}
+.profile-size-cursor span{
+  position:absolute;top:var(--pointer-y);left:6px;
+  transform:translateY(calc(0% - var(--pointer-y)));
+  white-space:nowrap;padding:3px 6px;border-radius:3px;
+  background:#263b4c;color:#fff;font:12px/1.25 Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;
+}
+.profile-size-cursor.align-left span{left:auto;right:6px}
+@media print{.profile-size-cursor{display:none!important}}
 .profile-size-chart [data-scope]{transition:opacity .15s ease}
 .profile-size-chart polygon{pointer-events:none}
 .profile-size-chart polyline{pointer-events:stroke}

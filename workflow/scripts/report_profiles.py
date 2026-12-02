@@ -32,6 +32,7 @@ def size_figure(svg, url, legend=""):
     heading = ("<div class='profile-size-heading'><div><h3>Full-library size profiles</h3>"
                "<p>ONT-derived · length-weighted</p></div>"+legend+"</div>")
     return ("<figure class='plot-card comparison-size'>"+heading+"<div class='profile-size-chart'>"+svg+
+            "<div class='profile-size-cursor' aria-hidden='true' hidden><span></span></div>"
             "</div><figcaption class='figure-link'><a href='"+escaped+
             "' target='_blank' rel='noopener'>Open figure ↗</a></figcaption></figure>")
 
@@ -71,11 +72,14 @@ def size_comparison(series, *, compact=False):
     mid = (top + bottom) / 2
     signal_label = 'Relative signal (peak = 100)' if compact else 'Relative signal (a.u.; peak = 100)'
     maximum = max(row['sizes'][0][-1] for row in series)
-    upper = math.log1p(maximum / 50)
-    x = lambda bp: left + math.log1p(bp / 50) / upper * (right-left)
+    scale_bp = 50
+    upper = math.log1p(maximum / scale_bp)
+    x = lambda bp: left + math.log1p(bp / scale_bp) / upper * (right-left)
     svg = svg_start(780, height, 'Full-library size profiles')
     svg[3] = "<text x='64' y='28' font-size='19' font-weight='600'>Full-library size profiles</text>"
     svg.append(text(left, 46, 'ONT-derived · length-weighted', 'start', 13, '#576574'))
+    svg.append(f"<rect class='profile-size-axis' x='{left}' y='{top}' width='{right-left}' height='{bottom-top}' "
+               f"data-scale-bp='{scale_bp}' data-log-span='{upper}' fill='none' pointer-events='none'/>")
     for value in (0, 25, 50, 75, 100):
         y = bottom - value / 100 * (bottom-top)
         svg += [f"<line x1='{left}' x2='{right}' y1='{y}' y2='{y}' stroke='#e1e7eb'/>", text(left-12, y+4, value, 'end', 13, '#485460')]
