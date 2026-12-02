@@ -10,6 +10,30 @@
  const label = cursor.querySelector('span');
  const scaleBp = Number(axis.dataset.scaleBp);
  const logSpan = Number(axis.dataset.logSpan);
+ const lines = [...chart.querySelectorAll('polyline[data-scope]')];
+ const markers = lines.map(line => {
+  const dot = document.createElement('i');
+  dot.className = 'profile-size-dot';
+  dot.dataset.scope = line.dataset.scope;
+  dot.style.backgroundColor = line.getAttribute('stroke');
+  cursor.append(dot);
+  return {dot, points: line.points};
+ });
+
+ // Interpolate the drawn segment in SVG coordinates on the nonlinear size axis.
+ function traceY(points, x) {
+  let low = 0, high = points.length - 1;
+  if (high < 0 || x < points[0].x || x > points[high].x) return null;
+  while (low < high) {
+   const mid = Math.floor((low + high) / 2);
+   if (points[mid].x < x) low = mid + 1;
+   else high = mid;
+  }
+  const right = points[low];
+  if (low === 0 || x === right.x) return right.y;
+  const left = points[low - 1];
+  return left.y + (right.y - left.y) * (x - left.x) / (right.x - left.x);
+ }
 
  function hideSize() {
   cursor.hidden = true;
@@ -18,7 +42,7 @@
  chart.addEventListener('pointermove', event => {
   const plot = axis.getBoundingClientRect();
   const {clientX, clientY} = event;
-  if (event.pointerType === 'touch' || !plot.width || clientX < plot.left || clientX > plot.right ||
+  if (event.pointerType === 'touch' || !plot.width || !plot.height || clientX < plot.left || clientX > plot.right ||
       clientY < plot.top || clientY > plot.bottom) {
    hideSize();
    return;
@@ -26,6 +50,13 @@
   const fraction = (clientX - plot.left) / plot.width;
   const bp = Math.round(scaleBp * Math.expm1(fraction * logSpan));
   const frame = chart.getBoundingClientRect();
+  const bounds = axis.getBBox();
+  const x = bounds.x + fraction * bounds.width;
+  for (const {dot, points} of markers) {
+   const y = traceY(points, x);
+   dot.hidden = y === null;
+   if (y !== null) dot.style.top = (y - bounds.y) / bounds.height * 100 + '%';
+  }
   cursor.style.left = (clientX - frame.left) / frame.width * 100 + '%';
   cursor.style.top = (plot.top - frame.top) / frame.height * 100 + '%';
   cursor.style.height = plot.height / frame.height * 100 + '%';
@@ -60,7 +91,7 @@
    else{pinned=null;show(b.dataset.scope)}
   });
  }
- for(const line of root.querySelectorAll('.profile-size-chart polyline[data-scope]')){
+ for(const line of lines){
   line.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'&&matchMedia('(hover:hover)').matches){pinned=null;show(line.dataset.scope)}});
   line.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&matchMedia('(hover:hover)').matches){pinned=null;show(null)}});
  }
