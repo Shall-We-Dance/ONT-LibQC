@@ -517,7 +517,9 @@ def contact_filter_details_html(scopes):
 def scope_metric_cell(scope, key, ranges):
     value = scope.get(key)
     if key in CONTACT_RATIOS and value is not None:
-        return f"<td>{contact_ratio_html(value)}</td>"
+        reading = (contact_ratio_html(value) if key == "cis_ratio"
+                   else f"<span class='metric-reading'>{value:.1%}</span>")
+        return f"<td>{reading}</td>"
     if key == "collision_oe":
         observed = scope.get("collision_observed_pairs")
         if observed is not None and observed < 5:
