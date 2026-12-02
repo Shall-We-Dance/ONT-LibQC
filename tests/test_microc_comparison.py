@@ -228,12 +228,12 @@ class MicroCComparisonTests(unittest.TestCase):
                        dict(scope_id='lib02', parsed_pairs=0, after={'counts': zero})]
             (root / 'pairtools/x.json').write_text(json.dumps({'scopes': results}))
             (root / 'ligation').mkdir()
-            counts = dict(zip(BLOCK_CATEGORIES, [10, 19, 1, 0, 0, 30]))
+            counts = dict(zip(BLOCK_CATEGORIES, [10, 19, 1, 0, 10, 20]))
             ligation = dict(ligation_screened_units=60, category_counts=counts)
             (root / 'ligation/x.json').write_text(json.dumps(dict(ligation, scopes={'lib01': ligation})))
             assets = root / 'assets'
             files = write_microc_comparisons('x', scopes, root, assets)
-            for key, denominator, stat in [('pairtools', '4', '1.00'), ('ligation', '60', '33.3%')]:
+            for key, denominator, stat in [('pairtools', '4', '1.00'), ('ligation', '60', '50.0%')]:
                 chart = ET.parse(assets / files[key])
                 row = chart.find("{*}g[@data-scope='lib01']")
                 self.assertEqual(row.find('{*}title').text, 'A & B')
@@ -245,14 +245,16 @@ class MicroCComparisonTests(unittest.TestCase):
                                      [bar_ink(r.get('fill')) for r in bars if float(r.get('width')) >= 49])
                 else:
                     labels = row.findall('{*}g')
-                    self.assertEqual([g.find('{*}text').text for g in labels], ['16.7%', '31.7%', '50.0%'])
+                    self.assertEqual([g.find('{*}text').text for g in labels], ['16.7%', '31.7%', '16.7%', '33.3%'])
                     self.assertIn('1.67%', bars[2].find('{*}title').text)
-                    for group, bar in zip(labels, [bars[0], bars[1], bars[3]]):
+                    labeled_bars = [bar for bar in bars if bar.get('data-category') != '3']
+                    for group, bar in zip(labels, labeled_bars, strict=True):
                         label = group.find('{*}text')
                         self.assertEqual(list(group), [label])
-                        self.assertEqual(group.get('font-weight'), '600')
+                        self.assertEqual(group.get('font-weight'), 'normal')
                         self.assertEqual(group.get('pointer-events'), 'none')
-                        self.assertEqual(label.get('fill'), bar_ink(bar.get('fill')))
+                        ink = '#ffffff' if bar.get('data-category') in {'2', '5+'} else '#000000'
+                        self.assertEqual(label.get('fill'), ink)
                         self.assertAlmostEqual(float(label.get('x')),
                                                float(bar.get('x')) + float(bar.get('width')) / 2, places=2)
                 self.assertEqual(sum(int(r.get('data-count')) for r in bars), int(denominator))

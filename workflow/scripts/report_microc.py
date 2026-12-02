@@ -7,7 +7,7 @@ import math
 import statistics
 from pathlib import Path
 
-from microc_ligation import (CATEGORIES as BLOCK_CATEGORIES, CATEGORY_COLORS as BLOCK_COLORS,
+from microc_ligation import (CATEGORIES as BLOCK_CATEGORIES, CATEGORY_COLORS,
                              summarize as summarize_ligation)
 from microc_pairtools import CATEGORIES as PAIR_CATEGORIES, COLORS as PAIR_COLORS
 from qc_plot_metrics import size_trace_data
@@ -16,6 +16,9 @@ from report_svg import svg_start, text
 
 
 BLOCK_LABELS = ('1 block', '2', '3', '4', '≥5', 'Unresolved')
+# The stacked chart prints inside the bars. Deepen teal and purple enough for white text.
+BLOCK_COLORS = tuple({'2': '#2f7d97', '5+': '#8d6794'}.get(category, color)
+                     for category, color in zip(BLOCK_CATEGORIES, CATEGORY_COLORS))
 
 
 def _scope_label(scope_id):
@@ -33,7 +36,7 @@ def _scope_group(scope):
 
 
 def _stacked_segments(sid, categories, labels, colors, counts, denominator, left, right, y, height=22,
-                      bold_labels=False):
+                      large_labels=False):
     svg = []
     x = left
     for key, label, color in zip(categories, labels, colors):
@@ -47,9 +50,9 @@ def _stacked_segments(sid, categories, labels, colors, counts, denominator, left
                    f"fill='{color}' data-category='{html.escape(key, quote=True)}' data-count='{count}'><title>{tooltip}</title></rect>")
         percentage = f'{fraction:.1%}'
         center = x + width / 2
-        if bold_labels:
+        if large_labels:
             if width >= 8 * len(percentage) + 6:
-                svg += ["<g font-weight='600' pointer-events='none'>",
+                svg += ["<g font-weight='normal' pointer-events='none'>",
                         text(center, y + 5, percentage, size=14, color=bar_ink(color)), '</g>']
         elif width >= 49:
             svg.append(text(center, y + 4, percentage, size=12, color=bar_ink(color)))
@@ -243,7 +246,7 @@ def _ligation_chart(scopes, result):
                 text(right, y, f'{multi / n:.1%}' if n else '—', 'end', 15, '#263541')]
         if n:
             svg.extend(_stacked_segments(sid, BLOCK_CATEGORIES, BLOCK_LABELS, BLOCK_COLORS, counts,
-                                         n, left, right, y + 17, height=26, bold_labels=True))
+                                         n, left, right, y + 17, height=26, large_labels=True))
         else:
             svg.append(text(left, y + 21, 'No observations', 'start', 12))
         svg.append('</g>')
