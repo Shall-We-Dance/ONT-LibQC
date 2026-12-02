@@ -33,7 +33,7 @@ def _scope_group(scope):
 
 
 def _stacked_segments(sid, categories, labels, colors, counts, denominator, left, right, y, height=22,
-                      label_size=12):
+                      backed_labels=False):
     svg = []
     x = left
     for key, label, color in zip(categories, labels, colors):
@@ -45,8 +45,18 @@ def _stacked_segments(sid, categories, labels, colors, counts, denominator, left
         tooltip = html.escape(f'{sid} · {label} · {count:,} / {denominator:,} ({fraction:.2%})')
         svg.append(f"<rect x='{x:.3f}' y='{y-height/2:g}' width='{width:.3f}' height='{height}' "
                    f"fill='{color}' data-category='{html.escape(key, quote=True)}' data-count='{count}'><title>{tooltip}</title></rect>")
-        if width >= 49:
-            svg.append(text(x + width / 2, y + 4, f'{fraction:.1%}', size=label_size, color=bar_ink(color)))
+        percentage = f'{fraction:.1%}'
+        center = x + width / 2
+        if backed_labels:
+            # Leave a strip of the category color visible on every side of the label.
+            label_width = 8 * len(percentage) + 6
+            if width >= label_width + 6:
+                svg += ["<g font-weight='600' pointer-events='none'>",
+                        f"<rect x='{center-label_width/2:.3f}' y='{y-9:g}' width='{label_width}' "
+                        "height='18' rx='2' fill='white' fill-opacity='.88'/>",
+                        text(center, y + 5, percentage, size=14, color='#202c35'), '</g>']
+        elif width >= 49:
+            svg.append(text(center, y + 4, percentage, size=12, color=bar_ink(color)))
         x += width
     return svg
 
@@ -139,7 +149,7 @@ def _length_box_svg(scope, category, stats, x, width, y, color):
             f"M{x-half/2:.2f},{hi:.2f} h{half:.2f}' fill='none' stroke='#000000' stroke-width='1' stroke-linecap='square'/>"
             f"<rect x='{x-half:.2f}' y='{q3:.2f}' width='{width:.2f}' height='{q1-q3:.2f}' "
             f"fill='{color}' stroke='#000000' stroke-width='1'/>"
-            f"<path d='M{x-half:.2f},{med:.2f} h{width:.2f}' stroke='#ff7f0e' stroke-width='1.45'/></g>")
+            f"<path d='M{x-half:.2f},{med:.2f} h{width:.2f}' stroke='#000000' stroke-width='2'/></g>")
 
 
 def _ligation_lengths_chart(scopes, units):
@@ -210,7 +220,7 @@ def _ligation_chart(scopes, result):
     stats_by_id = {'total': result, **result['scopes']}
     width, left, right, count_x = 500, 18, 482, 342
     first_row_y, row_pitch = 101, 56
-    legend_top = first_row_y + row_pitch * len(scopes)
+    legend_top = first_row_y + row_pitch * len(scopes) + 2
     svg = svg_start(width, legend_top + 33, 'Genomic blocks per library unit', title_x=left)
     svg += [text(left, 49, 'Screened non-dimer units, including unresolved units', 'start', 14),
             text(left, 75, 'Library', 'start', 13), text(count_x, 75, 'Screened units', 'end', 13),
@@ -237,7 +247,7 @@ def _ligation_chart(scopes, result):
                 text(right, y, f'{multi / n:.1%}' if n else '—', 'end', 15, '#263541')]
         if n:
             svg.extend(_stacked_segments(sid, BLOCK_CATEGORIES, BLOCK_LABELS, BLOCK_COLORS, counts,
-                                         n, left, right, y + 17, label_size=13))
+                                         n, left, right, y + 17, height=26, backed_labels=True))
         else:
             svg.append(text(left, y + 21, 'No observations', 'start', 12))
         svg.append('</g>')

@@ -2318,6 +2318,27 @@ code {
   flex-shrink: 0;
 }
 
+.qc-metrics .contact-ratio>summary {
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.qc-metrics .contact-ratio>summary::marker {
+  color: var(--muted);
+  font-size: .75em;
+}
+
+.qc-metrics details.contact-ratio[open]>summary {
+  margin-bottom: .25em;
+}
+
+.contact-ratio>small {
+  display: block;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .metric-unavailable {
   color: #718093;
   font-family: inherit;

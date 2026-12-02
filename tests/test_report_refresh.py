@@ -10,9 +10,9 @@ import zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'workflow/scripts'))
 from report_refresh import refresh, rollback, build_archive, hashes
 from report_profiles import render_profiles_card
-from report_metrics import COLLISION_ROWS, REPORT_CSS, scoped_table_html
+from report_metrics import COLLISION_ROWS, CONTACT_RATIOS, REPORT_CSS, scope_metric_cell, scoped_table_html
 from report_export import add_pdf_export
-from report_refresh import refresh_collision_rows, refresh_presentation, Elements
+from report_refresh import refresh_collision_rows, refresh_contact_ratios, refresh_presentation, Elements
 
 
 class RefreshTests(unittest.TestCase):
@@ -50,6 +50,58 @@ class RefreshTests(unittest.TestCase):
             self.assertNotIn(">10</span></div><small class='metric-note'>", updated)
             self.assertEqual(updated.count("<small class='metric-note'>Low depth</small>"), 2)
             self.assertIn('>0.05</span>', updated)
+
+    def test_contact_percentage_bands_and_disclosures(self):
+        for value, light, percent in ((0, 'red', '0.0%'), (.49999, 'red', '&lt;50%'),
+                                      (.50, 'amber', '50.0%'), (.80, 'amber', '80.0%'),
+                                      (.80001, 'green', '&gt;80%'), (1, 'green', '100.0%')):
+            with self.subTest(value=value):
+                count = round(100_000 * value)
+                cell = scope_metric_cell(dict(cis_ratio=value, cis_contacts=count, unique_valid_contacts=100_000),
+                                         'cis_ratio', {})
+                parsed = Elements(cell)
+                summary = parsed.fragment(next(n for n in parsed.elements if n['tag'] == 'summary'))
+                self.assertIn("class='light " + light + "'", summary)
+                self.assertIn('>' + percent + '</span>', summary)
+                self.assertNotIn('/100,000', summary)
+                self.assertIn(f'Count {count:,}/100,000', cell)
+                self.assertNotIn('open', next(n for n in parsed.elements if n['tag'] == 'details')['attrs'])
+        missing = scope_metric_cell({}, 'valid_contact_rate', {})
+        self.assertIn('Not estimable', missing)
+        self.assertNotIn("class='light ", missing)
+        partial = scope_metric_cell(dict(valid_contact_rate=.81, contact_evidence_status='insufficient_contacts'),
+                                    'valid_contact_rate', {})
+        self.assertIn("class='light green'", partial)
+        self.assertIn('Low contact count', partial)
+        self.assertNotIn('Count 0/0', partial)
+        self.assertNotIn('Wilson', partial)
+
+    def test_refresh_contact_ratios_retains_other_rows_and_reference_settings(self):
+        scope = dict(scope_name='Total library', assay='microc', cis_ratio=.9, long_range_cis_fraction=.2,
+                     valid_contact_rate=.75, unique_valid_contacts=30, cis_contacts=27, long_range_cis_contacts=6,
+                     mappable_library_units=40, cis_ratio_ci95_low=.744, cis_ratio_ci95_high=.965)
+        sub = dict(scope, scope_id='lib01', scope_name='A & B', valid_contact_rate=.6, mappable_library_units=50)
+        settings = {'valid_contact_rate': {'min': .65}}
+        table = scoped_table_html([scope, sub], ['unique_valid_contacts', *CONTACT_RATIOS], settings)
+        expected = "<section id='assay-qc'><h2>Micro-C QC</h2>"+table+"</section>"
+        old = expected
+        for s in (scope, sub):
+            for key in CONTACT_RATIOS:
+                old = old.replace(scope_metric_cell(s, key, settings), '<td>Legacy value</td>')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'data/metrics').mkdir(parents=True)
+            (root/'data/metrics/demo.json').write_text(json.dumps(dict(scope, sub_libraries=[sub])))
+            self.assertEqual(refresh_contact_ratios(root, 'demo', old), expected)
+            self.assertEqual(refresh_contact_ratios(root, 'demo', expected), expected)
+            self.assertIn('Count 30/50', expected)
+            self.assertIn('Count 6/30', expected)
+            self.assertIn('Wilson 95% CI 74.4%–96.5%', expected)
+            parsed = Elements(expected)
+            for summary in (n for n in parsed.elements if n['tag'] == 'summary'):
+                self.assertNotIn('Wilson', parsed.fragment(summary))
+            with self.assertRaisesRegex(ValueError, 'columns'):
+                refresh_contact_ratios(root, 'demo', old.replace('<th>A &amp; B</th>', '<th>Different</th>'))
 
     def test_archived_page_outside_the_manifest_keeps_its_original_version(self):
         with tempfile.TemporaryDirectory() as tmp:

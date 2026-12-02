@@ -22,7 +22,8 @@ import zipfile
 from custom_regions_ui import upgrade_html as refresh_custom_controls
 from report_bundle import validate
 from report_export import add_pdf_export
-from report_metrics import COLLISION_ROWS, METRIC_META, REPORT_CSS, REPORT_TOOLTIP_SCRIPT, scoped_metric_rows
+from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, METRIC_META, REPORT_CSS, REPORT_TOOLTIP_SCRIPT,
+                            scope_metric_cell, scoped_metric_rows)
 from report_palette import scope_color
 from report_profiles import render_profiles_card
 from report_sublibrary import render_sublibrary_composition
@@ -282,6 +283,44 @@ def refresh_collision_rows(root, sample, text):
     return replace_ranges(text, [(rows[0], rendered)] + [(n, '') for n in rows[1:]])
 
 
+def refresh_contact_ratios(root, sample, text):
+    """Refresh the three Micro-C readings while retaining other cells and reference settings."""
+    if not any(METRIC_META[key][0] + ' <b>' in text for key in CONTACT_RATIOS):
+        return text
+    metric = json.loads((root/'data/metrics'/f'{sample}.json').read_text())
+    if metric.get('assay') != 'microc':
+        return text
+    parsed = Elements(text)
+    section = next((n for n in parsed.elements if n['attrs'].get('id') == 'assay-qc'), None)
+    if not section:
+        return text
+    table = next((n for n in parsed.elements if n['tag'] == 'table' and parsed.within(n, section)
+                  and 'qc-metrics' in n['attrs'].get('class', '').split()), None)
+    if not table:
+        return text
+    scopes = [dict(metric, scope_name='Total library'), *metric.get('sub_libraries', [])]
+    names = [s.get('scope_name', s.get('scope_id')) for s in scopes]
+    headers, rows = [], {}
+    for node in parsed.elements:
+        if not parsed.within(node, table):
+            continue
+        if node['tag'] == 'th':
+            headers.append(html.unescape(parsed.fragment(node).split('>', 1)[1][:-5]))
+        elif node['tag'] == 'td':
+            rows.setdefault(node['parent']['start'], []).append(node)
+    updates = []
+    for cells in rows.values():
+        label = parsed.fragment(cells[0])
+        key = next((k for k in CONTACT_RATIOS if '>' + METRIC_META[k][0] + ' <b>' in label), None)
+        if key is None:
+            continue
+        if headers[1:-1] != names or len(cells) != len(scopes) + 2:
+            raise ValueError('Micro-C QC columns do not match the retained metrics')
+        updates.extend((cell, scope_metric_cell(scope, key, {})) for cell, scope in zip(cells[1:-1], scopes)
+                       if key in scope)
+    return replace_ranges(text, updates)
+
+
 def refresh_species_layout(root, sample, text):
     data = root / 'data/species_composition' / f'{sample}.json'
     if not data.is_file():
@@ -305,6 +344,7 @@ def refresh_species_layout(root, sample, text):
 
 def refresh_tables(root, sample, text):
     text = refresh_collision_rows(root, sample, text)
+    text = refresh_contact_ratios(root, sample, text)
     text = refresh_species_layout(root, sample, text)
     return refresh_presentation(text)
 

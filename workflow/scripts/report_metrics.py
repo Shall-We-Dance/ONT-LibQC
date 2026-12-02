@@ -16,6 +16,12 @@ def call_color(call):
 
 COLLISION_ROWS = ("collision_oe", "collision_observed_pairs", "collision_null_expected_pairs")
 
+CONTACT_RATIOS = {
+    "cis_ratio": ("cis_contacts", "unique_valid_contacts", "cis_ratio"),
+    "long_range_cis_fraction": ("long_range_cis_contacts", "unique_valid_contacts", "long_range_cis"),
+    "valid_contact_rate": ("unique_valid_contacts", "mappable_library_units", None),
+}
+
 METRIC_META = {
     "collision_contributing_molecules": ("Contributing ONT molecules", "Distinct original ONT molecules contributing eligible chromatin fragments; units from one molecule are dependent."),
     "biological_qc_call": ("Cis-ratio evidence", "Confidence-aware endpoint cis screen only; cannot establish complete Micro-C library success."),
@@ -458,21 +464,41 @@ def metric_missing_reason(scope, key):
     return "Insufficient observations to estimate this metric."
 
 
+def contact_ratio_html(scope, key, value):
+    percent = f"{value:.1%}"
+    if value > .80:
+        light, band = "green", "Above 80%"
+        if percent == "80.0%":
+            percent = "&gt;80%"
+    elif value < .50:
+        light, band = "red", "Below 50%"
+        if percent == "50.0%":
+            percent = "&lt;50%"
+    else:
+        light, band = "amber", "50% to 80%"
+    numerator, denominator, interval = CONTACT_RATIOS[key]
+    notes = []
+    if interval:
+        low, high = scope.get(interval + "_ci95_low"), scope.get(interval + "_ci95_high")
+        if low is not None and high is not None:
+            notes.append(f"Wilson 95% CI {low:.1%}–{high:.1%}")
+    n, total = scope.get(numerator), scope.get(denominator)
+    if n is not None and total is not None:
+        notes.append(f"Count {n:,}/{total:,}")
+    if (scope.get("contact_evidence_status") or "").startswith("insufficient"):
+        notes.append("Low contact count")
+    reading = (f"<span class='metric-reading' title='{band}'><span class='light {light}' aria-label='{band}' "
+               f"role='img'></span><span>{percent}</span></span>")
+    if not notes:
+        return reading
+    detail = ''.join(f"<small>{note}</small>" for note in notes)
+    return f"<details class='contact-ratio'><summary>{reading}</summary>{detail}</details>"
+
+
 def scope_metric_cell(scope, key, ranges):
     value = scope.get(key)
-    if key in {"cis_ratio", "long_range_cis_fraction", "valid_contact_rate"} and value is not None:
-        denominator=scope.get("unique_valid_contacts",0) if key!='valid_contact_rate' else scope.get('mappable_library_units',0)
-        numerator=scope.get("cis_contacts",0) if key=='cis_ratio' else scope.get('long_range_cis_contacts',0) if key=='long_range_cis_fraction' else scope.get('unique_valid_contacts',0)
-        text=f"{value:.1%}"
-        if key!='valid_contact_rate':
-            prefix='cis_ratio' if key=='cis_ratio' else 'long_range_cis'
-            lo,hi=scope.get(prefix+'_ci95_low'),scope.get(prefix+'_ci95_high')
-            if lo is not None and hi is not None:text+=f" [{lo:.1%}, {hi:.1%}]"
-        text+=f" · {numerator:,}/{denominator:,}"
-        evidence=scope.get('contact_evidence_status','')
-        tip='Wilson 95% interval assumes independent contacts; count sufficiency does not establish biological success.'
-        if evidence.startswith('insufficient'):tip='Insufficient evidence: too few valid contacts. '+tip
-        return f"<td>{metric_reading_html(text,'amber' if evidence.startswith('insufficient') else 'gray',tip)}</td>"
+    if key in CONTACT_RATIOS and value is not None:
+        return f"<td>{contact_ratio_html(scope, key, value)}</td>"
     if key == "collision_oe":
         observed = scope.get("collision_observed_pairs")
         if observed is not None and observed < 5:
@@ -492,7 +518,6 @@ def scope_metric_cell(scope, key, ranges):
         missing_light='red' if key.startswith('mycoplasma_') else 'gray'
         return f"<td>{metric_reading_html(label, missing_light, reason)}</td>"
     descriptive = ((key == 'complete_read_rate' and scope.get('scope_id') != 'total')
-                   or (key == 'cis_ratio' and str(scope.get('biological_qc_call', '')).startswith('inconclusive'))
                    or (key == 'adapter_dimer_rate' and str(scope.get('adapter_dimer_call', '')).startswith('inconclusive')))
     return f"<td>{scoped_value_html(key, value, ranges, descriptive)}</td>"
 

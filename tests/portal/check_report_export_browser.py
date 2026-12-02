@@ -189,11 +189,17 @@ def check_report(browser, origin, sample, engine):
         page.select_option('#report-export-content', 'overview')
         before = snapshot(page)
         page.evaluate('window.ONTReportExport.prepare()')
-        assert page.evaluate("Array.from(document.querySelectorAll('details:not([open])')).every(d => d.classList.contains('report-print-omit'))")
+        assert page.evaluate("Array.from(document.querySelectorAll('details:not([open]):not(.contact-ratio)')).every(d => d.classList.contains('report-print-omit'))")
         assert page.locator('.report-print-definitions').count() == 0
         assert page.locator('#custom-regions.report-print-omit').count() == (1 if sample == 'HL240' else 0)
         page.emulate_media(media='print')
         assert page.evaluate("Array.from(document.querySelectorAll('.report-print-omit')).every(d => getComputedStyle(d).display === 'none')")
+        if sample == 'HL120':
+            ratios = page.locator('#assay-qc .contact-ratio')
+            assert ratios.count() == 3
+            for cell in ratios.all():
+                assert cell.locator('summary').is_visible()
+                assert not cell.evaluate('node => node.open')
         if engine == 'chromium':
             page.pdf(path=str(OUTPUT / f'{sample}-overview.pdf'), prefer_css_page_size=True,
                      print_background=True, display_header_footer=False)
