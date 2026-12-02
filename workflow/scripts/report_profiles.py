@@ -65,34 +65,94 @@ def read_size_profile(path):
     return xs, ys
 
 
+def size_peak_labels(series, x, left, right):
+    """Place labels for the highest displayed signal of each nonempty trace."""
+    peaks = []
+    for row in series:
+        sizes, signals = row['sizes']
+        signal = max(signals)
+        if signal > 0:
+            bp = sizes[signals.index(signal)]
+            label = f'{math.floor(bp + 0.5):,} bp'
+            peaks.append((x(bp), signal, label, row))
+    peaks.sort(key=lambda peak: peak[0])
+    if not peaks:
+        return [], 0
+
+    # Pack nearby labels in x order. Averaging the left and right placements
+    # centers labels on a cluster of peaks. Additional rows handle dense plots.
+    pitch = 8 * max(len(peak[2]) for peak in peaks) + 10
+    capacity = max(1, int((right - left) // pitch))
+    labels = []
+    for start in range(0, len(peaks), capacity):
+        group = peaks[start:start + capacity]
+        positions = []
+        next_x = left + pitch / 2
+        for px, *_ in group:
+            positions.append(max(next_x, px))
+            next_x = positions[-1] + pitch
+        next_x = right - pitch / 2
+        for i in reversed(range(len(group))):
+            packed = min(next_x, group[i][0])
+            # Reserve space on both sides for every other label on this row.
+            low = left + (i + 0.5) * pitch
+            high = right - (len(group) - i - 0.5) * pitch
+            center = (min(positions[i], high) + max(packed, low)) / 2
+            labels.append((*group[i], center, start // capacity))
+            next_x = packed - pitch
+    return labels, math.ceil(len(peaks) / capacity)
+
+
 def size_comparison(series, *, compact=False):
     # Match the individual electropherogram: the same grids, type and baseline.
     left, right, top = 64, 744, 64
     bottom, height = (250, 308) if compact else (314, 390)
-    mid = (top + bottom) / 2
     signal_label = 'Relative signal (peak = 100)' if compact else 'Relative signal (a.u.; peak = 100)'
     maximum = max(row['sizes'][0][-1] for row in series)
     scale_bp = 50
     upper = math.log1p(maximum / scale_bp)
     x = lambda bp: left + math.log1p(bp / scale_bp) / upper * (right-left)
+    peaks, label_rows = size_peak_labels(series, x, left, right)
+    label_height = 20
+    first_label_y = top + 3
+    padding = label_height * label_rows
+    top, bottom, height = top + padding, bottom + padding, height + padding
+    mid = (top + bottom) / 2
+    def signal_y(signal):
+        return bottom - signal / 100 * (bottom - top)
+
     svg = svg_start(780, height, 'Full-library size profiles')
     svg[3] = "<text x='64' y='28' font-size='19' font-weight='600'>Full-library size profiles</text>"
+    if peaks:
+        description = ', '.join(f"{row['label']} {label}" for _, _, label, row, _, _ in peaks)
+        svg.append(f"<desc>Peak fragment sizes: {html.escape(description)}.</desc>")
     svg.append(text(left, 46, 'ONT-derived · length-weighted', 'start', 13, '#576574'))
     svg.append(f"<rect class='profile-size-axis' x='{left}' y='{top}' width='{right-left}' height='{bottom-top}' "
                f"data-scale-bp='{scale_bp}' data-log-span='{upper}' fill='none' pointer-events='none'/>")
     for value in (0, 25, 50, 75, 100):
-        y = bottom - value / 100 * (bottom-top)
+        y = signal_y(value)
         svg += [f"<line x1='{left}' x2='{right}' y1='{y}' y2='{y}' stroke='#e1e7eb'/>", text(left-12, y+4, value, 'end', 13, '#485460')]
     for value in (0, 50, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 10000):
         if value > maximum: continue
         svg += [f"<line x1='{x(value):.3f}' x2='{x(value):.3f}' y1='{top}' y2='{bottom}' stroke='#edf0f2'/>", text(x(value), bottom+21, f'{value:,}', size=13, color='#111')]
     for row in series:
         xs, ys = row['sizes']
-        points = ' '.join(f'{x(bp):.3f},{bottom-v/100*(bottom-top):.3f}' for bp,v in zip(xs,ys))
+        points = ' '.join(f'{x(bp):.3f},{signal_y(v):.3f}' for bp,v in zip(xs,ys))
         svg.append(f"<polygon data-scope='{html.escape(row['id'],quote=True)}' points='{x(xs[0]):.3f},{bottom} {points} {x(xs[-1]):.3f},{bottom}' fill='{row['color']}' fill-opacity='.06'/>")
     for row in series:
         xs, ys = row['sizes']
-        svg.append(polyline([x(v) for v in xs], [bottom-v/100*(bottom-top) for v in ys], row['color'], row['id']))
+        svg.append(polyline([x(v) for v in xs], [signal_y(v) for v in ys], row['color'], row['id']))
+    for px, signal, label, row, label_x, line in peaks:
+        py = signal_y(signal)
+        label_y = first_label_y + label_height * line
+        scope = html.escape(row['id'], quote=True)
+        title = html.escape(f"{row['label']} · peak {label}")
+        color = row['color']
+        svg += [f"<g class='profile-size-peak' data-scope='{scope}' pointer-events='none'><title>{title}</title>",
+                f"<line x1='{label_x:.3f}' y1='{label_y + 3}' x2='{px:.3f}' y2='{py:.3f}' stroke='{color}'/>",
+                f"<circle cx='{px:.3f}' cy='{py:.3f}' r='3.1' fill='{color}' stroke='white' stroke-width='1.2'/>",
+                "<g stroke='white' stroke-width='3' stroke-linejoin='round' paint-order='stroke'>",
+                text(label_x, label_y, label, size=12, color='#263b4c'), '</g></g>']
     svg += [f"<line x1='{left}' x2='{right}' y1='{bottom}' y2='{bottom}' stroke='#586069'/>",
             text((left+right)/2, bottom+45, 'Fragment size (bp; nonlinear size axis)', size=14, color='#111'),
             f"<text x='23' y='{mid:g}' transform='rotate(-90 23 {mid:g})' text-anchor='middle' font-size='14'>{signal_label}</text>", '</svg>']

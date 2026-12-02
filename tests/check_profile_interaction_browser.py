@@ -43,8 +43,8 @@ def check_size_readout(page):
 
 with tempfile.TemporaryDirectory() as tmp:
  root=Path(tmp)
- for sid,signal in [('lib01',100),('lib02',60)]:
-  (root/f's.{sid}.full_library_profiles.tsv').write_text(f'size_bp\tlength_weighted_relative_signal\n0\t0\n100\t{signal}\n5000\t0\n')
+ for sid,bp,signal in [('lib01',100.6,100),('lib02',103.2,60)]:
+  (root/f's.{sid}.full_library_profiles.tsv').write_text(f'size_bp\tlength_weighted_relative_signal\n0\t0\n{bp}\t{signal}\n5000\t0\n')
  scopes=[{'scope_id':sid} for sid in ('total','lib01','lib02')]
  doc=render_profiles_card('s',scopes,['<section class="profile-scope">Details</section>']*3,root,root,asset_prefix='')
  (root/'index.html').write_text('<html><head><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src \'self\' data:"></head><body>'+doc+'</body></html>')
@@ -56,10 +56,20 @@ with tempfile.TemporaryDirectory() as tmp:
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto((root/'index.html').as_uri())
     buttons=page.locator('.profile-comparison-legend button');lines=page.locator('.profile-size-chart polyline')
     assert buttons.count()==2 and lines.count()==2
+    peaks = page.locator('.profile-size-peak')
+    labels = [page.locator(f'.profile-size-peak[data-scope="{sid}"] text') for sid in ('lib01','lib02')]
+    for label, value in zip(labels, ('101 bp', '103 bp')):
+     expect(label).to_be_visible()
+     expect(label).to_have_text(value)
+    extents = [label.evaluate('e => { const b=e.getBBox(); return [b.x,b.x+b.width] }') for label in labels]
+    assert extents[0][1] < extents[1][0]
     original=lines.evaluate_all('(es)=>es.map(e=>e.getAttribute("points"))')
     def opacities():
      page.wait_for_timeout(200)
-     return lines.evaluate_all('(es)=>es.map(e=>Number(getComputedStyle(e).opacity))')
+     states = lines.evaluate_all('(es)=>es.map(e=>[e.dataset.scope,Number(getComputedStyle(e).opacity)])')
+     marker_states = peaks.evaluate_all('(es)=>es.map(e=>[e.dataset.scope,Number(getComputedStyle(e).opacity)])')
+     assert dict(marker_states) == dict(states)
+     return [opacity for _,opacity in states]
     if mobile:
      page.locator('.profile-size-chart svg').tap()
      expect(page.locator('.profile-size-cursor')).to_be_hidden()
