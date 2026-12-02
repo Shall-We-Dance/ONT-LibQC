@@ -9,12 +9,39 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'workflow/scripts'))
 from microc_ligation import summarize
+from report_metrics import contact_filter_details_html
 from report_microc_layout import collect_ligation_assets, overview_html, prepare_microc_profiles, write_overview_figure
 from report_profiles import render_profiles_card
 from report_refresh import Elements, refresh_profile_layout
 
 
 class MicrocLayoutTests(unittest.TestCase):
+    def test_contact_counts_and_intervals_share_the_filtering_table(self):
+        scopes = [
+            dict(scope_name='Total library', unique_valid_contacts=120, cis_contacts=96,
+                 cis_ratio_ci95_low=.72, cis_ratio_ci95_high=.87, long_range_cis_contacts=66,
+                 mappable_library_units=150),
+            dict(scope_id='lib01', unique_valid_contacts=0, cis_contacts=0, mappable_library_units=10),
+        ]
+        details = ET.fromstring(contact_filter_details_html(scopes))
+        self.assertNotIn('open', details.attrib)
+        self.assertEqual(details.findtext('summary'), 'Contact counts and filtering details')
+        table, = details.findall('.//table')
+        self.assertEqual([th.text for th in table.findall('tr/th')], ['Metric', 'Total library', 'lib01', 'Reference'])
+        rows = table.findall('tr')
+        cis, long_range, valid = rows[1:4]
+        self.assertEqual([r.get('data-contact-detail') for r in (cis, long_range, valid)],
+                         ['cis_ratio', 'long_range_cis_fraction', 'valid_contact_rate'])
+        self.assertEqual(cis[1].text, 'Count 96/120')
+        self.assertEqual(cis[1].findtext('small'), 'Wilson 95% CI 72.0%–87.0%')
+        self.assertEqual(cis[2].text, 'Count 0/0')
+        self.assertIsNone(cis[2].find('small'))
+        self.assertEqual(long_range[1].text, 'Count 66/120')
+        self.assertEqual(long_range[2].text, '—')
+        self.assertEqual(valid[1].text, 'Count 120/150')
+        self.assertEqual(valid[2].text, 'Count 0/10')
+        self.assertIn('Too short for two legs', ''.join(rows[4].itertext()))
+
     def test_ligation_links_and_export_follow_available_panels(self):
         for counts, lengths in ((True, True), (True, False), (False, True)):
             with self.subTest(counts=counts, lengths=lengths), tempfile.TemporaryDirectory() as tmp:

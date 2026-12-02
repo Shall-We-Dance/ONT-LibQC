@@ -18,7 +18,7 @@ from report_regions import region_counts as annotation_region_counts, svg_region
 from species_composition import render as render_species
 from library_sequences import FAMILIES
 from qc_analysis import build_sublibrary_gene_profile, read_numbers, read_scope_profiles, svg_bars, sam_primary_records, base_unit_id, json_dump, read_index_assignments, resolve_chromosome_sets, read_chrom_sizes, write_library_size_assets, write_karyoploter, load_gene_annotation
-from report_metrics import COLLISION_ROWS, display_value, fmt, traffic_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
+from report_metrics import COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
 
 def library_structure_html(metric, adapter_summary=None, unit_rows=None, rna_summary=None):
     from report_library_structure import library_structure_html as render_structure
@@ -363,10 +363,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     library_primary_table=scoped_table_html(scopes,library_key_metrics,ranges)
     library_table=scoped_table_html(scopes,[key for key in library_keys if key not in library_key_metrics],ranges)
     type_specific_table=scoped_table_html(scopes,type_specific_keys,ranges)
-    funnel_details = ''
-    if metric['assay']=='microc':
-        detail_keys=["short_unmapped_units","both_legs_mapped","both_legs_mapping_rate","mapq_pass_pairs","mapq_pass_pair_rate","same_fragment_pairs","same_fragment_filter_pass_pairs","same_fragment_filter_pass_rate","contact_deduplication_retention","cis_contacts","trans_contacts","long_range_cis_contacts","long_range_within_cis_fraction","cis_lt1kb","cis_1_10kb","cis_10_100kb","cis_ge100kb"]
-        funnel_details = "<details class='metric-group'><summary>Contact counts and filtering details</summary>"+scoped_table_html(scopes,detail_keys,{})+"</details>"
+    funnel_details = contact_filter_details_html(scopes) if metric['assay'] == 'microc' else ''
     metric['analysis_provenance']=analysis_record(metric, prior_provenance)
     definition_label=analysis_label(metric['analysis_provenance'], report_version=RELEASE_VERSION)
     from custom_regions import report_html as custom_region_report

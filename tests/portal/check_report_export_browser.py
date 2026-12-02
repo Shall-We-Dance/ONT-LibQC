@@ -195,11 +195,14 @@ def check_report(browser, origin, sample, engine):
         page.emulate_media(media='print')
         assert page.evaluate("Array.from(document.querySelectorAll('.report-print-omit')).every(d => getComputedStyle(d).display === 'none')")
         if sample == 'HL120':
-            ratios = page.locator('#assay-qc .contact-ratio')
-            assert ratios.count() == 3
-            for cell in ratios.all():
-                assert cell.locator('summary').is_visible()
-                assert not cell.evaluate('node => node.open')
+            main = page.locator('#assay-qc table').first
+            assert main.locator('td details').count() == 0
+            cis = main.locator('tr').filter(has_text='Cis ratio')
+            assert cis.locator('td').nth(1).is_visible()
+            assert cis.locator('td').last.inner_text().strip() == '>80%'
+            evidence = page.locator('#assay-qc details:has(> summary:text-is("Contact counts and filtering details"))')
+            detail_rows = evidence.locator('[data-contact-detail]')
+            assert detail_rows.count() == 3 and evidence.is_hidden()
         if engine == 'chromium':
             page.pdf(path=str(OUTPUT / f'{sample}-overview.pdf'), prefer_css_page_size=True,
                      print_background=True, display_header_footer=False)
@@ -212,6 +215,8 @@ def check_report(browser, origin, sample, engine):
         page.evaluate('window.dispatchEvent(new Event("beforeprint")); window.dispatchEvent(new Event("beforeprint"))')
         assert_prepared(page)
         page.emulate_media(media='print')
+        if sample == 'HL120':
+            assert all(row.is_visible() for row in detail_rows.all())
         for width in (703, 704):
             page.set_viewport_size({'width': width, 'height': 1000})
             assert page.locator('.report-print-definitions').is_visible()

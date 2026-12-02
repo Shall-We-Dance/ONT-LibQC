@@ -33,7 +33,7 @@ def _scope_group(scope):
 
 
 def _stacked_segments(sid, categories, labels, colors, counts, denominator, left, right, y, height=22,
-                      backed_labels=False):
+                      bold_labels=False):
     svg = []
     x = left
     for key, label, color in zip(categories, labels, colors):
@@ -47,14 +47,10 @@ def _stacked_segments(sid, categories, labels, colors, counts, denominator, left
                    f"fill='{color}' data-category='{html.escape(key, quote=True)}' data-count='{count}'><title>{tooltip}</title></rect>")
         percentage = f'{fraction:.1%}'
         center = x + width / 2
-        if backed_labels:
-            # Leave a strip of the category color visible on every side of the label.
-            label_width = 8 * len(percentage) + 6
-            if width >= label_width + 6:
+        if bold_labels:
+            if width >= 8 * len(percentage) + 6:
                 svg += ["<g font-weight='600' pointer-events='none'>",
-                        f"<rect x='{center-label_width/2:.3f}' y='{y-9:g}' width='{label_width}' "
-                        "height='18' rx='2' fill='white' fill-opacity='.88'/>",
-                        text(center, y + 5, percentage, size=14, color='#202c35'), '</g>']
+                        text(center, y + 5, percentage, size=14, color=bar_ink(color)), '</g>']
         elif width >= 49:
             svg.append(text(center, y + 4, percentage, size=12, color=bar_ink(color)))
         x += width
@@ -247,7 +243,7 @@ def _ligation_chart(scopes, result):
                 text(right, y, f'{multi / n:.1%}' if n else '—', 'end', 15, '#263541')]
         if n:
             svg.extend(_stacked_segments(sid, BLOCK_CATEGORIES, BLOCK_LABELS, BLOCK_COLORS, counts,
-                                         n, left, right, y + 17, height=26, backed_labels=True))
+                                         n, left, right, y + 17, height=26, bold_labels=True))
         else:
             svg.append(text(left, y + 21, 'No observations', 'start', 12))
         svg.append('</g>')

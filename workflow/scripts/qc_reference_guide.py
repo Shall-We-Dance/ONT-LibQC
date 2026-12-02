@@ -30,7 +30,7 @@ GUIDE={
  'mycoplasma_screened_reads':('—','Sampling context','More screened inserts improve sensitivity. No read-count target can guarantee absence of Mycoplasma; the negative detection limit depends on the screening design and recovery bias.'),
  'spike_in_status':('As specified','Experimental design','Reference candidates are assessed against declared spike-in metadata. Sequence evidence alone does not identify deliberate addition.'),
  'spike_in_fraction':('As specified','Experimental design','There is no universal spike-in percentage. Added amounts, species, extraction and alignment determine recovery. Candidate matches do not establish intentional spike-in.'),
- 'cis_ratio':('—','Descriptive contact composition','Cis / all unique valid contacts. The interval assumes independent contacts; count sufficiency does not establish biological success.'),
+ 'cis_ratio':('>80%','Micro-C screening reference','The green band starts above 80% cis contacts among all unique valid contacts.'),
  'collision_contributing_molecules':('—','Sampling context','Distinct original ONT molecules contributing eligible chromatin fragments. Several units can share one parent molecule.'),
  'collision_oe':('1 (null)','Statistical expectation','The uniform-base null has O/E = 1 with terminal-bin-width correction. O/E >1 indicates excess concentration relative to that null; mappability, repeats, copy number and target biology still matter. This is not an enrichment pass cutoff.'),
  'collision_bin_size':('—','Metric definition','The active analysis uses 10 kb bins. Changing bin size changes the spatial scale and may change O/E; this is not a sample-quality criterion.'),

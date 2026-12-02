@@ -248,12 +248,13 @@ class MicroCComparisonTests(unittest.TestCase):
                     self.assertEqual([g.find('{*}text').text for g in labels], ['16.7%', '31.7%', '50.0%'])
                     self.assertIn('1.67%', bars[2].find('{*}title').text)
                     for group, bar in zip(labels, [bars[0], bars[1], bars[3]]):
-                        backing = group.find('{*}rect')
+                        label = group.find('{*}text')
+                        self.assertEqual(list(group), [label])
+                        self.assertEqual(group.get('font-weight'), '600')
                         self.assertEqual(group.get('pointer-events'), 'none')
-                        self.assertEqual(backing.get('fill'), 'white')
-                        self.assertLess(float(bar.get('x')), float(backing.get('x')))
-                        self.assertLess(float(backing.get('x')) + float(backing.get('width')),
-                                        float(bar.get('x')) + float(bar.get('width')))
+                        self.assertEqual(label.get('fill'), bar_ink(bar.get('fill')))
+                        self.assertAlmostEqual(float(label.get('x')),
+                                               float(bar.get('x')) + float(bar.get('width')) / 2, places=2)
                 self.assertEqual(sum(int(r.get('data-count')) for r in bars), int(denominator))
                 width = sum(float(r.get('width')) for r in bars)
                 for bar in bars:
