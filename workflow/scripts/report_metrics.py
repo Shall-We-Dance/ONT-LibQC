@@ -16,6 +16,12 @@ def call_color(call):
 
 COLLISION_ROWS = ("collision_oe", "collision_observed_pairs", "collision_null_expected_pairs")
 
+CONTACT_RATIOS = {
+    "cis_ratio": ("cis_contacts", "unique_valid_contacts", "cis_ratio"),
+    "long_range_cis_fraction": ("long_range_cis_contacts", "unique_valid_contacts", "long_range_cis"),
+    "valid_contact_rate": ("unique_valid_contacts", "mappable_library_units", None),
+}
+
 METRIC_META = {
     "collision_contributing_molecules": ("Contributing ONT molecules", "Distinct original ONT molecules contributing eligible chromatin fragments; units from one molecule are dependent."),
     "biological_qc_call": ("Cis-ratio evidence", "Confidence-aware endpoint cis screen only; cannot establish complete Micro-C library success."),
@@ -458,21 +464,62 @@ def metric_missing_reason(scope, key):
     return "Insufficient observations to estimate this metric."
 
 
+def contact_ratio_html(value):
+    percent = f"{value:.1%}"
+    if value > .80:
+        light, band = "green", "Above 80%"
+        if percent == "80.0%":
+            percent = "&gt;80%"
+    elif value < .50:
+        light, band = "red", "Below 50%"
+        if percent == "50.0%":
+            percent = "&lt;50%"
+    else:
+        light, band = "amber", "50% to 80%"
+    return (f"<span class='metric-reading' title='{band}'><span class='light {light}' aria-label='{band}' "
+            f"role='img'></span><span>{percent}</span></span>")
+
+
+def contact_ratio_detail_cell(scope, key):
+    numerator, denominator, interval = CONTACT_RATIOS[key]
+    notes = []
+    n, total = scope.get(numerator), scope.get(denominator)
+    if n is not None and total is not None:
+        notes.append(f"Count {n:,}/{total:,}")
+    if interval:
+        low, high = scope.get(interval + "_ci95_low"), scope.get(interval + "_ci95_high")
+        if low is not None and high is not None:
+            notes.append(f"<small>Wilson 95% CI {low:.1%}–{high:.1%}</small>")
+    if (scope.get("contact_evidence_status") or "").startswith("insufficient"):
+        notes.append("<small>Low contact count</small>")
+    return "<td>" + (''.join(notes) or "—") + "</td>"
+
+
+def contact_ratio_detail_rows(scopes):
+    rows = []
+    for key in CONTACT_RATIOS:
+        label = html.escape(METRIC_META[key][0])
+        cells = ''.join(contact_ratio_detail_cell(scope, key) for scope in scopes)
+        rows.append(f"<tr data-contact-detail='{key}'><td>{label}</td>{cells}<td class='reference-interval'>—</td></tr>")
+    return ''.join(rows)
+
+
+def contact_filter_details_html(scopes):
+    keys = ["short_unmapped_units", "both_legs_mapped", "both_legs_mapping_rate", "mapq_pass_pairs",
+            "mapq_pass_pair_rate", "same_fragment_pairs", "same_fragment_filter_pass_pairs",
+            "same_fragment_filter_pass_rate", "contact_deduplication_retention", "cis_contacts",
+            "trans_contacts", "long_range_cis_contacts", "long_range_within_cis_fraction",
+            "cis_lt1kb", "cis_1_10kb", "cis_10_100kb", "cis_ge100kb"]
+    table = scoped_table_html(scopes, keys, {}, leading_rows=contact_ratio_detail_rows(scopes))
+    return "<details class='metric-group'><summary>Contact counts and filtering details</summary>" + table + "</details>"
+
+
 def scope_metric_cell(scope, key, ranges):
     value = scope.get(key)
-    if key in {"cis_ratio", "long_range_cis_fraction", "valid_contact_rate"} and value is not None:
-        denominator=scope.get("unique_valid_contacts",0) if key!='valid_contact_rate' else scope.get('mappable_library_units',0)
-        numerator=scope.get("cis_contacts",0) if key=='cis_ratio' else scope.get('long_range_cis_contacts',0) if key=='long_range_cis_fraction' else scope.get('unique_valid_contacts',0)
-        text=f"{value:.1%}"
-        if key!='valid_contact_rate':
-            prefix='cis_ratio' if key=='cis_ratio' else 'long_range_cis'
-            lo,hi=scope.get(prefix+'_ci95_low'),scope.get(prefix+'_ci95_high')
-            if lo is not None and hi is not None:text+=f" [{lo:.1%}, {hi:.1%}]"
-        text+=f" · {numerator:,}/{denominator:,}"
-        evidence=scope.get('contact_evidence_status','')
-        tip='Wilson 95% interval assumes independent contacts; count sufficiency does not establish biological success.'
-        if evidence.startswith('insufficient'):tip='Insufficient evidence: too few valid contacts. '+tip
-        return f"<td>{metric_reading_html(text,'amber' if evidence.startswith('insufficient') else 'gray',tip)}</td>"
+    if key in CONTACT_RATIOS and value is not None:
+        reading = (contact_ratio_html(value) if key == "cis_ratio"
+                   else f"<span class='metric-reading'>{value:.1%}</span>")
+        return f"<td>{reading}</td>"
     if key == "collision_oe":
         observed = scope.get("collision_observed_pairs")
         if observed is not None and observed < 5:
@@ -492,32 +539,39 @@ def scope_metric_cell(scope, key, ranges):
         missing_light='red' if key.startswith('mycoplasma_') else 'gray'
         return f"<td>{metric_reading_html(label, missing_light, reason)}</td>"
     descriptive = ((key == 'complete_read_rate' and scope.get('scope_id') != 'total')
-                   or (key == 'cis_ratio' and str(scope.get('biological_qc_call', '')).startswith('inconclusive'))
                    or (key == 'adapter_dimer_rate' and str(scope.get('adapter_dimer_call', '')).startswith('inconclusive')))
     return f"<td>{scoped_value_html(key, value, ranges, descriptive)}</td>"
+
+def metric_reference_cell(key, ranges, scope):
+    interval = html.escape(reference_interval_text(key, ranges, scope))
+    _, basis, detail = reference_context(key, scope)
+    if ranges.get(key):
+        basis = "Local screening setting"
+        detail = "Numeric range from the effective pipeline configuration, not a universal assay standard."
+        for boundary, label in [("warning_min", "Lower warning boundary"), ("warning_max", "Upper warning boundary")]:
+            if ranges[key].get(boundary) is not None:
+                detail += f" {label}: {display_value(key, ranges[key][boundary], ranges)}."
+        if key == "complete_read_rate":
+            detail += " The threshold applies to total-library reconstruction. A sublibrary value is its contribution to all sample raw molecules, not a separate reconstruction success rate."
+        if key in {"adapter_dimer_rate", "primary_mapping_rate", "usable_fragment_rate", "both_legs_mapping_rate", "mitochondrial_fraction", "cis_ratio"}:
+            detail += " These ONT measurements and denominators require calibration against matched libraries and controls."
+    tip = html.escape(basis + ': ' + detail, quote=True)
+    return (f"<td class='reference-interval'><span class='metric-tip reference-context' tabindex='0' "
+            f"data-tip='{tip}'>{interval}</span></td>")
+
 
 def scoped_metric_rows(scopes, keys, ranges):
     rows=[]
     for key in keys:
         label,desc=METRIC_META.get(key,(key,f"Pipeline QC metric: {key}."))
-        interval=html.escape(reference_interval_text(key,ranges,scopes[0] if scopes else None))
-        _,basis,detail=reference_context(key,scopes[0] if scopes else None)
-        if ranges.get(key):
-            basis="Local screening setting"
-            detail="Numeric range from the effective pipeline configuration, not a universal assay standard."
-            for boundary,boundary_label in [("warning_min","Lower warning boundary"),("warning_max","Upper warning boundary")]:
-                if ranges[key].get(boundary) is not None:detail+=f" {boundary_label}: {display_value(key,ranges[key][boundary],ranges)}."
-            if key=="complete_read_rate":detail+=" The threshold applies to total-library reconstruction. A sublibrary value is its contribution to all sample raw molecules, not a separate reconstruction success rate."
-            if key in {"adapter_dimer_rate","primary_mapping_rate","usable_fragment_rate","both_legs_mapping_rate","mitochondrial_fraction","cis_ratio"}:
-                detail+=" These ONT measurements and denominators require calibration against matched libraries and controls."
-        interval=f"<span class='metric-tip reference-context' tabindex='0' data-tip='{html.escape(basis+': '+detail,quote=True)}'>{interval}</span>"
+        reference = metric_reference_cell(key, ranges, scopes[0] if scopes else None)
         cells=''.join(scope_metric_cell(x, key, ranges) for x in scopes)
-        rows.append(f"<tr><td><span class='metric-tip' tabindex='0' data-tip='{html.escape(desc,quote=True)}'>{html.escape(label)} <b>ⓘ</b></span></td>{cells}<td class='reference-interval'>{interval}</td></tr>")
+        rows.append(f"<tr><td><span class='metric-tip' tabindex='0' data-tip='{html.escape(desc,quote=True)}'>{html.escape(label)} <b>ⓘ</b></span></td>{cells}{reference}</tr>")
     return ''.join(rows)
 
 
-def scoped_table_html(scopes, keys, ranges):
+def scoped_table_html(scopes, keys, ranges, *, leading_rows=""):
     heads=''.join(f"<th>{html.escape(x.get('scope_name',x.get('scope_id','Total')))}</th>" for x in scopes)
-    return f"<div class='table-scroll' tabindex='0' aria-label='QC metrics; scroll horizontally for additional columns'><table class='qc-metrics'><tr><th>Metric</th>{heads}<th>Reference</th></tr>{scoped_metric_rows(scopes, keys, ranges)}</table></div>"
+    return f"<div class='table-scroll' tabindex='0' aria-label='QC metrics; scroll horizontally for additional columns'><table class='qc-metrics'><tr><th>Metric</th>{heads}<th>Reference</th></tr>{leading_rows}{scoped_metric_rows(scopes, keys, ranges)}</table></div>"
 
 

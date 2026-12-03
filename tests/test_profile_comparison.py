@@ -45,6 +45,50 @@ class ProfileComparisonTests(unittest.TestCase):
         traces=ET.fromstring(size_comparison(self.rows())).findall('.//{*}polyline')
         self.assertEqual(len(traces),2)
 
+    def test_peak_markers_follow_plotted_maxima_and_skip_empty_signal(self):
+        rows = self.rows()
+        rows[0]['sizes'] = ([0, 123.5, 500, 2000], [0, 75, 75, 10])
+        rows.append(dict(rows[0], id='empty', sizes=([0, 2000], [0, 0])))
+        for compact in (True, False):
+            chart = ET.fromstring(size_comparison(rows, compact=compact))
+            peaks = {p.get('data-scope'): p for p in chart.findall("{*}g[@class='profile-size-peak']")}
+            self.assertEqual(set(peaks), {'lib01', 'lib02'})
+            for row, point_index, label in zip(rows, (1, 2), ('124 bp', '2,000 bp')):
+                peak = peaks[row['id']]
+                trace = chart.find(f"{{*}}polyline[@data-scope='{row['id']}']")
+                point = trace.get('points').split()[point_index].split(',')
+                marker = peak.find('{*}circle')
+                self.assertEqual([marker.get('cx'), marker.get('cy')], point)
+                self.assertEqual(marker.get('fill'), trace.get('stroke'))
+                self.assertEqual(peak.find('.//{*}text').text, label)
+                self.assertIn(row['label'], peak.find('{*}title').text)
+
+    def test_crowded_peak_labels_fit_inside_the_plot_without_overlapping(self):
+        rows = [dict(id=str(i), label=str(i), color='#2a6cbd',
+                     sizes=([0, 100, 2000], [100, 0, 0] if i < 13 else [0, 0, 100]))
+                for i in range(26)]
+        chart = ET.fromstring(size_comparison(rows))
+        axis = chart.find("{*}rect[@class='profile-size-axis']")
+        left = float(axis.get('x'))
+        right = left + float(axis.get('width'))
+        peaks = chart.findall("{*}g[@class='profile-size-peak']")
+        self.assertEqual(len(peaks), len(rows))
+        lines = {}
+        for peak in peaks:
+            label = peak.find('.//{*}text')
+            y = float(label.get('y'))
+            self.assertLess(y, float(axis.get('y')))
+            center = float(label.get('x'))
+            half = len(label.text) * 4
+            self.assertLessEqual(left, center - half)
+            self.assertGreaterEqual(right, center + half)
+            lines.setdefault(y, []).append((center - half, center + half))
+        self.assertGreater(len(lines), 1)
+        for intervals in lines.values():
+            intervals.sort()
+            for before, after in zip(intervals, intervals[1:]):
+                self.assertLess(before[1], after[0])
+
     def test_profile_data_missing_bins_and_empty_libraries_are_not_fabricated(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'profile.tsv'

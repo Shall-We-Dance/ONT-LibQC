@@ -10,9 +10,10 @@ import zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'workflow/scripts'))
 from report_refresh import refresh, rollback, build_archive, hashes
 from report_profiles import render_profiles_card
-from report_metrics import COLLISION_ROWS, REPORT_CSS, scoped_table_html
+from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, REPORT_CSS, contact_filter_details_html,
+                            contact_ratio_detail_rows, scope_metric_cell, scoped_table_html)
 from report_export import add_pdf_export
-from report_refresh import refresh_collision_rows, refresh_presentation, Elements
+from report_refresh import refresh_collision_rows, refresh_contact_ratios, refresh_presentation, Elements
 
 
 class RefreshTests(unittest.TestCase):
@@ -50,6 +51,91 @@ class RefreshTests(unittest.TestCase):
             self.assertNotIn(">10</span></div><small class='metric-note'>", updated)
             self.assertEqual(updated.count("<small class='metric-note'>Low depth</small>"), 2)
             self.assertIn('>0.05</span>', updated)
+
+    def test_contact_percentage_bands_stay_in_summary_and_evidence_moves_to_filtering(self):
+        for value, light, percent in ((0, 'red', '0.0%'), (.49999, 'red', '&lt;50%'),
+                                      (.50, 'amber', '50.0%'), (.80, 'amber', '80.0%'),
+                                      (.80001, 'green', '&gt;80%'), (1, 'green', '100.0%')):
+            with self.subTest(value=value):
+                count = round(100_000 * value)
+                cell = scope_metric_cell(dict(cis_ratio=value, cis_contacts=count, unique_valid_contacts=100_000),
+                                         'cis_ratio', {})
+                self.assertIn("class='light " + light + "'", cell)
+                self.assertIn('>' + percent + '</span>', cell)
+                self.assertNotIn('/100,000', cell)
+                self.assertNotIn('<details', cell)
+                group = contact_filter_details_html([dict(cis_contacts=count, unique_valid_contacts=100_000)])
+                self.assertIn(f'Count {count:,}/100,000', group)
+                self.assertEqual(group.count('<details'), 1)
+                for key in ('long_range_cis_fraction', 'valid_contact_rate'):
+                    cell = scope_metric_cell({key: value}, key, {key: {'min': .8}})
+                    self.assertIn(f'>{value:.1%}</span>', cell)
+                    self.assertNotIn("class='light ", cell)
+                    self.assertNotIn('title=', cell)
+        missing = scope_metric_cell({}, 'valid_contact_rate', {})
+        self.assertIn('Not estimable', missing)
+        self.assertNotIn("class='light ", missing)
+        partial = scope_metric_cell(dict(valid_contact_rate=.81, contact_evidence_status='insufficient_contacts'),
+                                    'valid_contact_rate', {})
+        self.assertIn('>81.0%</span>', partial)
+        self.assertNotIn("class='light ", partial)
+        self.assertNotIn('Low contact count', partial)
+        self.assertIn('Low contact count', contact_ratio_detail_rows([dict(contact_evidence_status='insufficient_contacts')]))
+        self.assertNotIn('Count 0/0', partial)
+        self.assertNotIn('Wilson', partial)
+
+    def test_refresh_contact_ratios_retains_other_rows_and_reference_settings(self):
+        scope = dict(scope_name='Total library', assay='microc', cis_ratio=.9, long_range_cis_fraction=.2,
+                     valid_contact_rate=.75, unique_valid_contacts=30, cis_contacts=27, long_range_cis_contacts=6,
+                     mappable_library_units=40, cis_ratio_ci95_low=.744, cis_ratio_ci95_high=.965)
+        sub = dict(scope, scope_id='lib01', scope_name='A & B', valid_contact_rate=.6, mappable_library_units=50)
+        settings = {'valid_contact_rate': {'min': .65}}
+        scopes = [scope, sub]
+        table = scoped_table_html(scopes, ['unique_valid_contacts', *CONTACT_RATIOS], settings)
+        opening = "<section id='assay-qc'><h2>Micro-C QC</h2>"
+        group = contact_filter_details_html(scopes)
+        legacy_group = group.replace(contact_ratio_detail_rows(scopes), '')
+        preserved = '<p>Additional archived filtering evidence</p>'
+        expected = opening + table + group.replace('</details>', preserved+'</details>') + '</section>'
+        old = table.replace('&gt;80%', '—')
+        for s in (scope, sub):
+            for key in CONTACT_RATIOS:
+                old = old.replace(scope_metric_cell(s, key, settings), '<td>Legacy value</td>')
+        old = opening + old + legacy_group.replace('</details>', preserved+'</details>') + '</section>'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'data/metrics').mkdir(parents=True)
+            (root/'data/metrics/demo.json').write_text(json.dumps(dict(scope, sub_libraries=[sub])))
+            self.assertEqual(refresh_contact_ratios(root, 'demo', old), expected)
+            self.assertEqual(refresh_contact_ratios(root, 'demo', expected), expected)
+            self.assertIn('Count 30/50', expected)
+            self.assertIn('Count 6/30', expected)
+            self.assertIn('Wilson 95% CI 74.4%–96.5%', expected)
+            self.assertEqual(refresh_contact_ratios(root, 'demo', opening+table+'</section>'),
+                             opening+table+group+'</section>')
+            with self.assertRaisesRegex(ValueError, 'columns'):
+                refresh_contact_ratios(root, 'demo', old.replace('<th>A &amp; B</th>', '<th>Different</th>'))
+
+    def test_refresh_moves_archived_disclosures_with_pruned_metrics(self):
+        scope = dict(scope_name='Total library', assay='microc', cis_ratio=.9)
+        old = scoped_table_html([scope], ['cis_ratio'], {})
+        reading = scope_metric_cell(scope, 'cis_ratio', {})[4:-5]
+        old_cell = ("<td><details class='contact-ratio'><summary>" + reading +
+                    "</summary><small>Wilson 95% CI 74.4%–96.5%</small><small>Count 27/30</small></details></td>")
+        old = "<section id='assay-qc'>" + old.replace('<td>'+reading+'</td>', old_cell) + "</section>"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'data/metrics').mkdir(parents=True)
+            (root/'data/metrics/demo.json').write_text(json.dumps(dict(assay='microc', cis_ratio=None)))
+            page = refresh_contact_ratios(root, 'demo', old)
+            main, details = page.split('<details', 1)
+            self.assertIn(reading, main)
+            self.assertNotIn('Wilson 95% CI', main)
+            self.assertNotIn('Count 27/30', main)
+            self.assertIn('>Contact counts and filtering details</summary>', details)
+            self.assertEqual(details.count('Wilson 95% CI 74.4%–96.5%'), 1)
+            self.assertEqual(details.count('Count 27/30'), 1)
+            self.assertEqual(page, refresh_contact_ratios(root, 'demo', page))
 
     def test_archived_page_outside_the_manifest_keeps_its_original_version(self):
         with tempfile.TemporaryDirectory() as tmp:

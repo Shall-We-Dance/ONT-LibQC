@@ -189,11 +189,20 @@ def check_report(browser, origin, sample, engine):
         page.select_option('#report-export-content', 'overview')
         before = snapshot(page)
         page.evaluate('window.ONTReportExport.prepare()')
-        assert page.evaluate("Array.from(document.querySelectorAll('details:not([open])')).every(d => d.classList.contains('report-print-omit'))")
+        assert page.evaluate("Array.from(document.querySelectorAll('details:not([open]):not(.contact-ratio)')).every(d => d.classList.contains('report-print-omit'))")
         assert page.locator('.report-print-definitions').count() == 0
         assert page.locator('#custom-regions.report-print-omit').count() == (1 if sample == 'HL240' else 0)
         page.emulate_media(media='print')
         assert page.evaluate("Array.from(document.querySelectorAll('.report-print-omit')).every(d => getComputedStyle(d).display === 'none')")
+        if sample == 'HL120':
+            main = page.locator('#assay-qc table').first
+            assert main.locator('td details').count() == 0
+            cis = main.locator('tr').filter(has_text='Cis ratio')
+            assert cis.locator('td').nth(1).is_visible()
+            assert cis.locator('td').last.inner_text().strip() == '>80%'
+            evidence = page.locator('#assay-qc details:has(> summary:text-is("Contact counts and filtering details"))')
+            detail_rows = evidence.locator('[data-contact-detail]')
+            assert detail_rows.count() == 3 and evidence.is_hidden()
         if engine == 'chromium':
             page.pdf(path=str(OUTPUT / f'{sample}-overview.pdf'), prefer_css_page_size=True,
                      print_background=True, display_header_footer=False)
@@ -206,6 +215,8 @@ def check_report(browser, origin, sample, engine):
         page.evaluate('window.dispatchEvent(new Event("beforeprint")); window.dispatchEvent(new Event("beforeprint"))')
         assert_prepared(page)
         page.emulate_media(media='print')
+        if sample == 'HL120':
+            assert all(row.is_visible() for row in detail_rows.all())
         for width in (703, 704):
             page.set_viewport_size({'width': width, 'height': 1000})
             assert page.locator('.report-print-definitions').is_visible()

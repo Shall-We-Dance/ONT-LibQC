@@ -2318,6 +2318,12 @@ code {
   flex-shrink: 0;
 }
 
+.qc-metrics [data-contact-detail] small {
+  display: block;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .metric-unavailable {
   color: #718093;
   font-family: inherit;

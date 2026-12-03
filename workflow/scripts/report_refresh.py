@@ -22,7 +22,9 @@ import zipfile
 from custom_regions_ui import upgrade_html as refresh_custom_controls
 from report_bundle import validate
 from report_export import add_pdf_export
-from report_metrics import COLLISION_ROWS, METRIC_META, REPORT_CSS, REPORT_TOOLTIP_SCRIPT, scoped_metric_rows
+from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, METRIC_META, REPORT_CSS, REPORT_TOOLTIP_SCRIPT,
+                            contact_filter_details_html, contact_ratio_detail_rows, metric_reference_cell,
+                            scope_metric_cell, scoped_metric_rows)
 from report_palette import scope_color
 from report_profiles import render_profiles_card
 from report_sublibrary import render_sublibrary_composition
@@ -282,6 +284,119 @@ def refresh_collision_rows(root, sample, text):
     return replace_ranges(text, [(rows[0], rendered)] + [(n, '') for n in rows[1:]])
 
 
+def refresh_contact_ratios(root, sample, text):
+    """Move contact evidence into its existing group without replacing unrelated retained rows."""
+    if not any(METRIC_META[key][0] + ' <b>' in text for key in CONTACT_RATIOS):
+        return text
+    metric = json.loads((root/'data/metrics'/f'{sample}.json').read_text())
+    if metric.get('assay') != 'microc':
+        return text
+    parsed = Elements(text)
+    section = next((n for n in parsed.elements if n['attrs'].get('id') == 'assay-qc'), None)
+    if not section:
+        return text
+    tables = [n for n in parsed.elements if n['tag'] == 'table' and parsed.within(n, section)
+              and 'qc-metrics' in n['attrs'].get('class', '').split()]
+    if not tables:
+        return text
+    scopes = [dict(metric, scope_name='Total library'), *metric.get('sub_libraries', [])]
+    names = [s.get('scope_name', s.get('scope_id')) for s in scopes]
+
+    def table_cells(table):
+        headers, rows = [], {}
+        for node in parsed.elements:
+            if parsed.within(node, table):
+                if node['tag'] == 'th':
+                    headers.append(node)
+                elif node['tag'] == 'td':
+                    rows.setdefault(node['parent']['start'], []).append(node)
+        labels = [html.unescape(parsed.fragment(n).split('>', 1)[1][:-5]) for n in headers]
+        if labels[1:-1] != names:
+            raise ValueError('Micro-C QC columns do not match the retained metrics')
+        return headers[0]['parent'], rows.values()
+
+    def evidence_missing(scope, key, old):
+        # Partially retained JSON must not erase counts or limits still present in the HTML.
+        n, d, ci = CONTACT_RATIOS[key]
+        return ((re.search(r'\d/[\d,]+', old) and (scope.get(n) is None or scope.get(d) is None))
+                or (ci and re.search(r'(?:Wilson 95% CI |\[)\d+[.\d]*%', old)
+                    and (scope.get(ci+'_ci95_low') is None or scope.get(ci+'_ci95_high') is None)))
+
+    # Recover only the three notes emitted by earlier renderers, and only if
+    # their source fields were pruned. These copies are used for display only.
+    evidence_scopes = [dict(scope) for scope in scopes]
+
+    def retain_notes(scope, key, old):
+        def supply(field, value):
+            if scope.get(field) is None:
+                scope[field] = value
+        numerator, denominator, ci = CONTACT_RATIOS[key]
+        counts = re.search(r'Count ([0-9,]+)/([0-9,]+)', old)
+        if counts:
+            supply(numerator, int(counts[1].replace(',', '')))
+            supply(denominator, int(counts[2].replace(',', '')))
+        interval = re.search(r'Wilson 95% CI ([0-9.]+)%–([0-9.]+)%', old)
+        if ci and interval:
+            supply(ci+'_ci95_low', float(interval[1]) / 100)
+            supply(ci+'_ci95_high', float(interval[2]) / 100)
+        if 'Low contact count' in old:
+            supply('contact_evidence_status', 'insufficient_contacts')
+
+    updates = []
+    matched = False
+    _, rows = table_cells(tables[0])
+    for cells in rows:
+        label = parsed.fragment(cells[0])
+        key = next((k for k in CONTACT_RATIOS if '>' + METRIC_META[k][0] + ' <b>' in label), None)
+        if key is None:
+            continue
+        matched = True
+        if len(cells) != len(scopes) + 2:
+            raise ValueError('Micro-C QC columns do not match the retained metrics')
+        for i, (cell, scope) in enumerate(zip(cells[1:-1], scopes)):
+            previous = parsed.fragment(cell)
+            disclosure = re.fullmatch(r"<td><details class='contact-ratio'><summary>(.*?)</summary>"
+                                      r"((?:<small>(?:Count [0-9][0-9,]*/[0-9][0-9,]*|"
+                                      r"Wilson 95% CI \d+(?:\.\d+)?%–\d+(?:\.\d+)?%|"
+                                      r"Low contact count)</small>)+)</details></td>", previous, re.DOTALL)
+            if disclosure:
+                retain_notes(evidence_scopes[i], key, disclosure[2])
+                reading = (scope_metric_cell(scope, key, {}) if scope.get(key) is not None
+                           else '<td>' + disclosure[1] + '</td>')
+                updates.append((cell, reading))
+            elif scope.get(key) is not None and '<details' not in previous and not evidence_missing(scope, key, previous):
+                updates.append((cell, scope_metric_cell(scope, key, {})))
+        if key == 'cis_ratio':
+            updates.append((cells[-1], metric_reference_cell(key, {}, scopes[0])))
+    if not matched:
+        return text
+
+    summary = next((n for n in parsed.elements if n['tag'] == 'summary' and parsed.within(n, section)
+                    and parsed.fragment(n).split('>', 1)[1].rsplit('<', 1)[0].strip()
+                    == 'Contact counts and filtering details'), None)
+    if summary:
+        table = next((t for t in tables if parsed.within(t, summary['parent'])), None)
+        if table is None:
+            raise ValueError('Missing table in the retained contact filtering details')
+        header, rows = table_cells(table)
+        for cells in rows:
+            row = cells[0]['parent']
+            key = row['attrs'].get('data-contact-detail')
+            if key not in CONTACT_RATIOS:
+                continue
+            if len(cells) != len(scopes) + 2:
+                raise ValueError('Micro-C QC columns do not match the retained metrics')
+            for i, cell in enumerate(cells[1:-1]):
+                retain_notes(evidence_scopes[i], key, parsed.fragment(cell))
+            updates.append((row, ''))
+
+        updates.append((header, parsed.fragment(header) + contact_ratio_detail_rows(evidence_scopes)))
+    else:
+        end = section['end'] - len('</section>')
+        updates.append((dict(start=end, end=end, closed=True), contact_filter_details_html(evidence_scopes)))
+    return replace_ranges(text, updates)
+
+
 def refresh_species_layout(root, sample, text):
     data = root / 'data/species_composition' / f'{sample}.json'
     if not data.is_file():
@@ -305,6 +420,7 @@ def refresh_species_layout(root, sample, text):
 
 def refresh_tables(root, sample, text):
     text = refresh_collision_rows(root, sample, text)
+    text = refresh_contact_ratios(root, sample, text)
     text = refresh_species_layout(root, sample, text)
     return refresh_presentation(text)
 

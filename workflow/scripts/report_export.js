@@ -97,7 +97,7 @@
     document.documentElement.classList.add(full ? 'report-print-full' : 'report-print-overview');
     snapshot.details.forEach(({node, open}) => {
       if (full) { node.removeAttribute('name'); node.open = true; }
-      else if (!open) omit(node);
+      else if (!open && !node.classList.contains('contact-ratio')) omit(node);
     });
     const custom = document.getElementById('custom-regions');
     if (custom && !custom.querySelector('#custom-output svg')) omit(custom);

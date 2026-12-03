@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow/scripts"))
 from custom_regions_ui import render_section, upgrade_html
+from report_microc import BLOCK_COLORS
 from report_palette import AMBIGUOUS_COLOR, SUBLIBRARY_COLORS, UNASSIGNED_COLOR, bar_ink, scope_color
 from report_refresh import refresh_gene_profile_color
 from report_sublibrary import mixture_counts, render_sublibrary_composition
@@ -61,7 +62,8 @@ class PaletteTests(unittest.TestCase):
             self.assertNotIn(f"background:{SPECIES_COLORS[fish]}'></i>custom</li>", colors)
 
     def test_automatic_label_colors_have_normal_text_contrast_on_all_fills(self):
-        for fill in (*SUBLIBRARY_COLORS, *SPECIES_COLORS.values(), *SPECIES_STATUS_COLORS.values(), AMBIGUOUS_COLOR, UNASSIGNED_COLOR, '#bcbab1'):
+        for fill in (*BLOCK_COLORS, *SUBLIBRARY_COLORS, *SPECIES_COLORS.values(), *SPECIES_STATUS_COLORS.values(),
+                     AMBIGUOUS_COLOR, UNASSIGNED_COLOR, '#bcbab1'):
             rgb = [int(fill[j:j + 2], 16) / 255 for j in (1, 3, 5)]
             rgb = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
             luminance = sum(v * w for v, w in zip(rgb, (0.2126, 0.7152, 0.0722)))

@@ -154,7 +154,8 @@ class MicroCComparisonTests(unittest.TestCase):
                 self.assertEqual(rect.get('fill'), key.get('fill'))
                 self.assertEqual(rect.get('stroke'), '#000000')
                 self.assertEqual(whiskers.get('stroke'), '#000000')
-                self.assertEqual(median.get('stroke'), '#ff7f0e')
+                self.assertEqual(median.get('stroke'), rect.get('stroke'))
+                self.assertGreater(float(median.get('stroke-width')), float(rect.get('stroke-width')))
                 centers[sid, box.get('data-category')] = float(rect.get('x')) + float(rect.get('width')) / 2
             self.assertLess(centers['lib01', '1'], centers['lib02', '1'])
             second_tick = next(t for t in panel.findall('{*}text') if t.text == '2')
@@ -227,20 +228,35 @@ class MicroCComparisonTests(unittest.TestCase):
                        dict(scope_id='lib02', parsed_pairs=0, after={'counts': zero})]
             (root / 'pairtools/x.json').write_text(json.dumps({'scopes': results}))
             (root / 'ligation').mkdir()
-            counts = dict(zip(BLOCK_CATEGORIES, [1, 2, 0, 0, 0, 3]))
-            ligation = dict(ligation_screened_units=6, category_counts=counts)
+            counts = dict(zip(BLOCK_CATEGORIES, [10, 19, 1, 0, 10, 20]))
+            ligation = dict(ligation_screened_units=60, category_counts=counts)
             (root / 'ligation/x.json').write_text(json.dumps(dict(ligation, scopes={'lib01': ligation})))
             assets = root / 'assets'
             files = write_microc_comparisons('x', scopes, root, assets)
-            for key, denominator, stat in [('pairtools', '4', '1.00'), ('ligation', '6', '33.3%')]:
+            for key, denominator, stat in [('pairtools', '4', '1.00'), ('ligation', '60', '50.0%')]:
                 chart = ET.parse(assets / files[key])
                 row = chart.find("{*}g[@data-scope='lib01']")
                 self.assertEqual(row.find('{*}title').text, 'A & B')
                 self.assertEqual([t.text for t in row.findall('{*}text')][1:3], [denominator, stat])
                 bars = row.findall('{*}rect')
-                percentage_labels = [t for t in row.findall('{*}text')[3:] if t.text.endswith('%')]
-                self.assertEqual([t.get('fill') for t in percentage_labels],
-                                 [bar_ink(r.get('fill')) for r in bars if float(r.get('width')) >= 49])
+                if key == 'pairtools':
+                    percentage_labels = [t for t in row.findall('{*}text')[3:] if t.text.endswith('%')]
+                    self.assertEqual([t.get('fill') for t in percentage_labels],
+                                     [bar_ink(r.get('fill')) for r in bars if float(r.get('width')) >= 49])
+                else:
+                    labels = row.findall('{*}g')
+                    self.assertEqual([g.find('{*}text').text for g in labels], ['16.7%', '31.7%', '16.7%', '33.3%'])
+                    self.assertIn('1.67%', bars[2].find('{*}title').text)
+                    labeled_bars = [bar for bar in bars if bar.get('data-category') != '3']
+                    for group, bar in zip(labels, labeled_bars, strict=True):
+                        label = group.find('{*}text')
+                        self.assertEqual(list(group), [label])
+                        self.assertEqual(group.get('font-weight'), 'normal')
+                        self.assertEqual(group.get('pointer-events'), 'none')
+                        ink = '#ffffff' if bar.get('data-category') in {'2', '5+'} else '#000000'
+                        self.assertEqual(label.get('fill'), ink)
+                        self.assertAlmostEqual(float(label.get('x')),
+                                               float(bar.get('x')) + float(bar.get('width')) / 2, places=2)
                 self.assertEqual(sum(int(r.get('data-count')) for r in bars), int(denominator))
                 width = sum(float(r.get('width')) for r in bars)
                 for bar in bars:
