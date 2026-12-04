@@ -13,6 +13,7 @@ from report_profiles import render_profiles_card
 from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, REPORT_CSS, contact_filter_details_html,
                             contact_ratio_detail_rows, scope_metric_cell, scoped_table_html)
 from report_export import add_pdf_export
+from report_provenance import RELEASE_VERSION
 from report_refresh import refresh_collision_rows, refresh_contact_ratios, refresh_presentation, Elements
 
 
@@ -187,7 +188,8 @@ class RefreshTests(unittest.TestCase):
             with self.subTest(corrupted=corrupted), tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp)/'report';self.fixture(root)
                 page=root/'samples/demo.html'
-                document=page.read_text().replace('<body>', '<body><header class="report-hero"><h1>Demo</h1></header>')
+                document=page.read_text().replace('<body>', '<body><header class="report-hero"><h1>Demo</h1>'
+                    '<div class="hero-meta"><span class="report-version">v1.2.1 · r2 · 2026-01-02 UTC</span></div></header>')
                 document=add_pdf_export(document)
                 # Another component can reference the same selectors; its ID
                 # must keep it outside the base-style replacement boundary.
@@ -204,6 +206,8 @@ class RefreshTests(unittest.TestCase):
                 updated=page.read_text()
                 self.assertIn(expected,updated)
                 self.assertIn(component,updated)
+                self.assertIn(f'>{RELEASE_VERSION} · 2026-01-02 UTC</span>', updated)
+                self.assertNotIn(' · r2 · ', updated)
                 self.assertEqual(updated.count('id="report-base-style"'),1)
                 self.assertEqual(updated.count('id="report-export-style"'),1)
                 self.assertEqual(updated.count('id="report-export-pdf"'),1)
