@@ -457,7 +457,7 @@ def refresh_presentation(text):
         parent = node['parent']
         if (node['tag'] == 'span' and parent and 'hero-meta' in parent['attrs'].get('class', '').split()):
             content = parsed.fragment(node).split('>', 1)[1].rsplit('</span>', 1)[0]
-            match = re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+( · [^<>]+)', content)
+            match = re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?: · r[0-9]+)?( · [^<>]+)', content)
             if match:
                 replacements.append((node, '<span class="report-version" title="Report release and original analysis date">'
                                       + RELEASE_VERSION + match[1] + '</span>'))

@@ -51,6 +51,10 @@ class ChromatinAlignmentTests(unittest.TestCase):
                 self.assertEqual(count,1);self.assertTrue(covered);self.assertIn('1000000',path.read_text())
 
     def test_report_revision_does_not_invent_a_release(self):
-        self.assertEqual(analysis_label(dict(pipeline_version='v1.1.0',analysis_revision='r2',analysis_completed_utc='2026-01-02T00:00:00Z')),'v1.1.0 · r2 · 2026-01-02 UTC')
+        record = dict(pipeline_version='v1.1.0', analysis_revision='r2',
+                      analysis_completed_utc='2026-01-02T00:00:00Z')
+        self.assertEqual(analysis_label(record), 'v1.1.0 · 2026-01-02 UTC')
+        self.assertEqual(analysis_label(record, report_version='v1.2.1'), 'v1.2.1 · 2026-01-02 UTC')
+        self.assertEqual(record['analysis_revision'], 'r2')
 
 if __name__=='__main__':unittest.main()

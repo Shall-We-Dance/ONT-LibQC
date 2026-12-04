@@ -75,9 +75,9 @@ Open `report/index.html` after the workflow finishes. Share the entire `report/`
 Chromatin reports accept additional BED files in the browser. Choose a plot mode, confirm the reference coordinates, then select **Draw metaplot**. The submitted BED plot stays available for comparison. Export new plots with their own controls before leaving the page; they are not added to the saved report ZIP.
 
 <details>
-<summary>Chromatin alignment and the r2 report label</summary>
+<summary>Chromatin alignment</summary>
 
-`r2` identifies the Chromatin alignment method. Bowtie2 uses local alignment with default thresholds of MAPQ ≥20, at least 30 aligned bases and ≥80% query coverage. A terminal foldback is trimmed only when end-to-end realignment of the trimmed insert confirms the same locus. The correction preserves the original recovered-unit denominator.
+Bowtie2 uses local alignment with default thresholds of MAPQ ≥20, at least 30 aligned bases and ≥80% query coverage. A terminal foldback is trimmed only when end-to-end realignment of the trimmed insert confirms the same locus. The correction preserves the original recovered-unit denominator.
 
 </details>
 
