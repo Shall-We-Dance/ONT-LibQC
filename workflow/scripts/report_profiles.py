@@ -418,7 +418,8 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
         if microc:
             content += "<div class='microc-scope'>" + microc.details[scope['scope_id']] + '</div>'
         count=int(scope.get('library_units',0))
-        parts.append(f"<details class='profile-detail' data-scope='{esc(scope['scope_id'],quote=True)}' style='--scope-tint:{color}0f;--scope-border:{color}38'><summary><i style='background:{color}'></i>{esc(label)}<small>{count:,} units</small></summary>{content}</details>")
+        depth = ' · Low depth' if scope.get('sequencing_yield_call') == 'inconclusive_low_yield' else ''
+        parts.append(f"<details class='profile-detail' data-scope='{esc(scope['scope_id'],quote=True)}' style='--scope-tint:{color}0f;--scope-border:{color}38'><summary><i style='background:{color}'></i>{esc(label)}<small>{count:,} units{depth}</small></summary>{content}</details>")
     total_label = 'Total library · pooled profiles' if sub else 'Total library details'
     total_content = scope_html[0]
     if microc:

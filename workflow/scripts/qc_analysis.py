@@ -18,6 +18,7 @@ from library_structure import normalize_structure, umi_lengths, handles, extract
 from report_mitochondrial import coverage_html as mitochondrial_coverage_html, integrate_karyotype
 from report_provenance import capture_analysis
 from library_sequences import microc_leg_span, rc, P5, TRU_R1, FAMILIES, open_text, fastq_records, edit_distance
+from library_scopes import detected_index_pairs
 
 def approximate_matches(seq, pattern, error_fraction=0.20):
     """Return non-overlapping local matches using seed votes plus edit-distance correction."""
@@ -1360,10 +1361,11 @@ def cmd_metrics(args):
                                           minimum_aligned_bp=30, minimum_query_coverage=.8)
     pairing = adapter.get("index_pairing", {})
     metrics["sub_libraries"] = []
-    if pairing.get("mode") == "multiplexed_library":
+    detected_pairs = detected_index_pairs(pairing)
+    if detected_pairs:
         profiles = read_scope_profiles(args.read_table)
         assignment = read_index_assignments(args.index_assignments)
-        for pair in pairing.get("pairs", []):
+        for pair in detected_pairs:
             allowed = {unit for unit, row in assignment.items() if row.get("scope_id") == pair["scope_id"] and row.get("assignment_status") == "assigned" and row.get("is_adapter_dimer") != "1"}
             scoped_records = {qname: rec for qname, rec in records.items() if base_unit_id(qname) in allowed}
             scoped = scope_qc(args, pair, profiles.get(pair["scope_id"], {"mean_read_q": None, "raw": length_summary([]), "inserts": length_summary([])}), scoped_records, chrom_sizes,

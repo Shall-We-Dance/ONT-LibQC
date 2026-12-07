@@ -17,6 +17,7 @@ from report_provenance import RELEASE_VERSION, analysis_record, analysis_label
 from report_regions import region_counts as annotation_region_counts, svg_region_bars, load_te_bed, prepare_background
 from species_composition import render as render_species
 from library_sequences import FAMILIES
+from library_scopes import detected_index_pairs
 from qc_analysis import build_sublibrary_gene_profile, read_numbers, read_scope_profiles, svg_bars, sam_primary_records, base_unit_id, json_dump, read_index_assignments, resolve_chromosome_sets, read_chrom_sizes, write_library_size_assets, write_karyoploter, load_gene_annotation
 from report_metrics import COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
 
@@ -37,6 +38,8 @@ def identity_panel_html(metric, pairing, pairs, unit_rows=None, *, show_support_
             families[row['scope_id']][row['family']] += 1
     mode=str(pairing.get("mode","unresolved"))
     mode_label=mode.replace("_"," ").title()
+    if mode == 'single_library' and len(pairs or ()) > 1:
+        mode_label = 'Dominant library'
     top=pairing.get("top_pair_fraction")
     top_text="—" if top is None else f"{top:.1%}"
     denominator = pairing.get('informative_units')
@@ -71,10 +74,11 @@ def identity_panel_html(metric, pairing, pairs, unit_rows=None, *, show_support_
     threshold = pairing.get('single_library_fraction', None if show_support_counts else .9)
     if threshold is not None:
         minimum = pairing.get('minimum_informative_units')
-        depth = f'Classification requires {minimum:,} index-informative units. ' if minimum is not None else ''
+        depth = f'Index-balance classification requires {minimum:,} index-informative units. ' if minimum is not None else ''
         classification = (f'<details><summary>Library classification</summary><p>{depth}'
-                          f'A single library is called when the top pair accounts for at least {threshold:.0%} '
-                          'of index-informative units, or when only one pair is resolved and supported.</p></details>')
+                          f'An index pair is dominant when it accounts for at least {threshold:.0%} '
+                          'of index-informative units. Every detected sublibrary retains independent QC, '
+                          'including minor and low-depth sublibraries.</p></details>')
     return ("<div class='identity-panel'><section class='identity-card'><h3>Library identity</h3><div class='identity-grid'>"
             f"<div class='identity-item'><small>Reference assembly</small><strong>{html.escape(str(metric.get('reference_assembly','unspecified')))}</strong></div>"
             f"<div class='identity-item'><small>Assay</small><strong>{html.escape({'chromatin':'Chromatin','microc':'Micro-C'}.get(metric.get('assay'),str(metric.get('assay','unknown'))))}</strong></div>"
@@ -341,8 +345,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     microc_nav = ''.join(f"<a href='#{key}'>{label}</a>" for key, label in
                          [('pairtools', 'Pairtools'), ('ligation', 'Ligation'), ('mnase', 'MNase')]
                          if microc and key in microc.section_ids)
-    pairing=metric.get("index_pairing",{}); pairs=pairing.get("pairs",[])
-    if pairing.get("mode")=="single_library" and pairs: pairs=[max(pairs,key=lambda x:x.get("informative_support",0))]
+    pairing=metric.get("index_pairing",{}); pairs=detected_index_pairs(pairing)
     top=''.join(traffic_html(x, ranges, metric["assay"]) for x in scopes)
     from report_sublibrary import render_sublibrary_composition
     mixture_html = render_sublibrary_composition(metric)

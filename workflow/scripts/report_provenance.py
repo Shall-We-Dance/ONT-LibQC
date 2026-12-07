@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 # Keep aligned with the GitHub release tag when publishing a new release.
-RELEASE_VERSION = "v1.2.1"
+RELEASE_VERSION = "v1.2.2"
 
 
 def capture_analysis(root=None, now=None):

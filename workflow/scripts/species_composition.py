@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from library_sequences import fastq_records, microc_leg_span, rc
+from library_scopes import detected_index_pairs
 from report_palette import bar_ink
 
 NAMES = {"ARS_UCD2": "Cattle", "hg38": "Human", "mm39": "Mouse", "dm6": "Fruit fly",
@@ -101,12 +102,14 @@ def species_call(candidates):
     return label, window
 
 
-def classify(scopes, hits, panel, reference, leg_length=None):
+def classify(scopes, hits, panel, reference, leg_length=None, *, scope_ids=()):
     counts = collections.defaultdict(collections.Counter)
     windows = collections.defaultdict(lambda: collections.defaultdict(set))
     end_evidence = collections.Counter()
     counts[TOTAL]
     counts[RAW]
+    for scope in scope_ids:
+        counts[scope]
     stride = 2 if leg_length is not None else 1
     if len(scopes) * stride != len(hits):
         raise ValueError("Missing query results")
@@ -218,6 +221,9 @@ def render(data):
     visible = set()
     for scope in libraries:
         if not scope["n"]:
+            bars.append("<div class='species-row'><span class='mixture-label'>"
+                        + html.escape(scope['scope'])
+                        + "</span><span class='muted'>No screened inserts</span></div>")
             continue
         segments, descriptions = [], []
         for key in columns:
@@ -309,7 +315,8 @@ def main():
             raise ValueError("Species panel needs the selected reference and a competitor")
         size = len(scopes) * (2 if leg_length is not None else 1)
         hits = align_hits(fasta, size, indexes, args.bowtie2, args.threads)
-        result = classify(scopes, hits, indexes, args.reference, leg_length)
+        result = classify(scopes, hits, indexes, args.reference, leg_length,
+                          scope_ids=[p['scope_id'] for p in detected_index_pairs(summary.get('index_pairing', {}))])
         pending = Path(tmp) / "aggregate.json"
         pending.write_text(json.dumps(result, indent=2) + "\n")
         pending.replace(target)

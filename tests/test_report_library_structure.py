@@ -63,9 +63,10 @@ class LibraryDiagramTests(unittest.TestCase):
         detail_b=text.split("data-scope='b'",1)[1].split('</section>',1)[0]
         self.assertNotIn(qc.rc(qc.P7),detail_a);self.assertIn(qc.rc(qc.P7),detail_b)
         self.assertNotIn(qc.NEX_R1,detail_b) # ambiguous units are not sublibrary evidence
-    def test_single_library_shows_dominant_index_pair(self):
+    def test_dominant_library_retains_minor_index_pair(self):
         m=copy.deepcopy(self.metric);m['index_pairing']={'mode':'single_library','pairs':[{'i5':'AAAA','i7':'CCCC','informative_support':20},{'i5':'TTTT','i7':'GGGG','informative_support':1}]}
-        text=self.render(m);self.assertIn('>AAAA<',text);self.assertNotIn('>TTTT<',text);self.assertNotIn('Resolved sublibraries',text)
+        text=self.render(m);self.assertIn('>AAAA<',text);self.assertIn('>TTTT<',text)
+        self.assertEqual(text.count("class='library-sublibrary'"),2)
     def test_legacy_sublibrary_metrics_render_without_pairs(self):
         m=copy.deepcopy(self.metric);m['sub_libraries']=[{'scope_id':'a','scope_name':'A','i5':'AAAA','i7':'CCCC','library_units':1}]
         self.assertEqual(self.render(m).count("class='library-sublibrary'"),1)

@@ -12,6 +12,7 @@ rule species_composition:
         summary=rules.prepare_library_units.output.summary,
         script="workflow/scripts/species_composition.py",
         sequences="workflow/scripts/library_sequences.py",
+        scopes="workflow/scripts/library_scopes.py",
     output:
         temp(f"{OUT}/qc/species_composition/{{sample}}.json"),
     threads: 4
