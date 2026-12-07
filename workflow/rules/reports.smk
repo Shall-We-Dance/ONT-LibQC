@@ -33,7 +33,7 @@ rule reports:
         ],
         provenance_script="workflow/scripts/report_provenance.py",
         script="workflow/scripts/ont_qc.py",
-        analysis_modules=["workflow/scripts/qc_analysis.py", "workflow/scripts/library_sequences.py", "workflow/scripts/profile_data.py"],
+        analysis_modules=["workflow/scripts/qc_analysis.py", "workflow/scripts/library_sequences.py", "workflow/scripts/library_scopes.py", "workflow/scripts/profile_data.py"],
         rna_script="workflow/scripts/rna_qc.py",
         rna_renderer="workflow/scripts/rna_report.py",
         palette="workflow/scripts/report_palette.py",

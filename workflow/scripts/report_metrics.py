@@ -156,7 +156,7 @@ def is_percent_metric(key, ranges):
 
 def display_value(key, value, ranges):
     if value == "inconclusive_low_yield":
-        return "low"
+        return "Low depth"
     if key == "adapter_family" and value is not None:
         return family_label(value)
     if key == "mycoplasma_status" and value == "NOT_DETECTED_AT_THIS_DEPTH":

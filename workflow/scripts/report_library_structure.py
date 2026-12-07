@@ -2,6 +2,7 @@
 from collections import Counter
 import html
 from library_structure import normalize_structure, umi_lengths, handles, POSITIONS, adapter_families
+from library_scopes import detected_index_pairs
 
 FAMILY_LABELS = {'truseq': 'TruSeq', 'nextera': 'Nextera',
                  'custom': 'Custom adapters', 'custom_truseq': 'Custom + TruSeq',
@@ -34,9 +35,7 @@ def library_structure_html(metric, adapter_summary=None, unit_rows=None, *, adap
     p5, p7 = handles(structure)
     rows = list(unit_rows) if unit_rows is not None else None
     pairing = metric.get('index_pairing') or summary.get('index_pairing', {})
-    pairs = pairing.get('pairs', [])
-    if pairing.get('mode') == 'single_library' and pairs:
-        pairs = [max(pairs, key=lambda p: p.get('informative_support', 0))]
+    pairs = detected_index_pairs(pairing)
     if not pairs and metric.get('sub_libraries'):
         pairs = [dict(scope_id=s.get('scope_id'), name=s.get('scope_name'),
                       i5=s.get('i5'), i7=s.get('i7'), support_units=s.get('library_units', 0))

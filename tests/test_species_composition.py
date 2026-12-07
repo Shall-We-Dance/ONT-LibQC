@@ -71,6 +71,16 @@ class SpeciesCompositionTests(unittest.TestCase):
         self.assertIn("Human (expected)", render(data))
         self.assertEqual(classify([], [], panel, "hg38")["rows"][0]["n"], 0)
 
+    def test_detected_dimer_only_library_remains_visible_without_species_percentages(self):
+        data = classify(['lib01'], [[]], ['hg38', 'mm39'], 'hg38', scope_ids=['lib01', 'lib02'])
+        rows = {r['scope']: r for r in data['rows']}
+        self.assertEqual(rows[TOTAL]['n'], 1)
+        self.assertEqual(rows['lib02']['n'], 0)
+        chart, details = render(data).split('<details>')
+        self.assertIn("lib02</span><span class='muted'>No screened inserts", chart)
+        self.assertIn("<th scope='col'>lib02</th>", details)
+        self.assertIn("<th scope='row'>Screened</th><td>1</td><td>0</td>", details)
+
     def test_visible_bars_use_each_assigned_library_as_denominator(self):
         hit = ("hg38", 60, True, ("chr1", 0))
         scopes = ["lib01", "lib01", "lib02", "Unassigned index", "Ambiguous index", RAW]
