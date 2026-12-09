@@ -743,7 +743,8 @@ def profile_svg(profiles, title, color=POOLED):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
-    with plt.rc_context({'svg.fonttype': 'none', 'font.family': 'DejaVu Sans', 'font.size': 9,
+    with plt.rc_context({'svg.fonttype': 'none', 'font.family': 'sans-serif',
+                         'font.sans-serif': ['Arial', 'DejaVu Sans'], 'font.size': 9,
                          'axes.spines.top': False, 'axes.spines.right': False}):
         fig, ax = plt.subplots(figsize=(7.6, 3.1))
         labels, positions, means, errors = [], [], [], []
