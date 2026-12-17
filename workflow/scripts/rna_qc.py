@@ -839,7 +839,8 @@ def reference_source_comparison(rows, assembly):
 
 
 def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='samtools', mapq=10,
-                 mitochondrial=('chrM', 'MT'), index_assignments=None, min_gene_units=10, min_bias_genes=20, min_motif_units=100, assembly='', preparation_json=None, preparation_tsv=None, source_assignments=None, source_summary=None):
+                 mitochondrial=('chrM', 'MT'), index_assignments=None, min_gene_units=10, min_bias_genes=20, min_motif_units=100, assembly='', preparation_json=None, preparation_tsv=None, source_assignments=None, source_summary=None,
+                 small_rna='auto', small_rna_panel=None, small_rna_genome=None, bowtie2='bowtie2'):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     preparation = json.loads(Path(preparation_json).read_text()) if preparation_json else None
@@ -968,6 +969,16 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
             'rarefaction': 'Expected genes detected in subsamples of observed gene-assigned units; no extrapolation'},
         'limitations': LIMITATIONS, 'scopes': summaries,
         'files': ['summary.json', 'units.tsv.gz', 'gene_counts.tsv', 'junctions.tsv', 'rarefaction.tsv', 'profiles.tsv', 'motifs.tsv']}
+    if assay == 'rnaseq' and small_rna != 'off' and (small_rna_panel or small_rna == 'on'):
+        from small_rna import COUNT_FIELDS, FIELDS, count_rows, screen, should_screen
+        if should_screen(rows, small_rna):
+            if assembly != 'dm6' or not small_rna_panel or not small_rna_genome:
+                raise ValueError('Small RNA QC requires dm6, small_rna_panel and bowtie2_index')
+            summary['small_rna'], evidence = screen(
+                rows, read_fastq(fastq), small_rna_panel, small_rna_genome, bowtie2)
+            write_tsv(out / 'small_rna.tsv.gz', evidence, FIELDS)
+            write_tsv(out / 'small_rna_counts.tsv', count_rows(evidence), COUNT_FIELDS)
+            summary['files'].extend(['small_rna.tsv.gz', 'small_rna_counts.tsv'])
     unit_fields = ['unit_id', 'read_id', 'scope_id', 'insert_length', 'analysis_length', 'technical_bases_removed', 'mapping_status', 'mapq', 'family', 'families', 'family_evidence', 'gene_id', 'gene_name', 'gene_strand', 'orientation', 'physical_strand', 'strand_evidence', 'matched_reference_bases', 'genomic_span', 'region_bases', 'junctions', 'known_junctions', 'umi_status', 'umi_sequence', 'preparation_status', 'p5_random_tag', 'fixed_barcode', 'p7_umi', 'p5_trim_bp', 'p7_trim_bp', 'genome_family', 'genome_families', 'source_status', 'source_class', 'source_reference_name', 'source_taxon', 'source_taxon_ambiguous', 'source_matched_fraction', 'source_identity', 'excluded_from_gene_qc_reason']
     write_tsv(out / 'units.tsv.gz', rows, unit_fields)
     if preparation_tsv:
@@ -1073,6 +1084,10 @@ def main():
     parser.add_argument('--min-gene-units', type=int, default=10, help='Minimum units per gene for end-bias inference; metaplots include every observed gene')
     parser.add_argument('--min-bias-genes', type=int, default=20)
     parser.add_argument('--min-motif-units', type=int, default=100)
+    parser.add_argument('--small-rna', choices=('auto', 'on', 'off'), default='auto')
+    parser.add_argument('--small-rna-panel')
+    parser.add_argument('--small-rna-genome')
+    parser.add_argument('--bowtie2', default='bowtie2')
     parser.add_argument('--cohort', nargs='+')
     args = parser.parse_args()
     if args.cohort:
@@ -1085,7 +1100,8 @@ def main():
         parser.error('Support thresholds must be positive and MAPQ nonnegative')
     run_analysis(args.bam, args.gtf, args.read_table, args.fastq, args.sample, args.assay, args.out_dir,
                  args.samtools, args.mapq, tuple(filter(None, args.mitochondrial_contigs.split(','))),
-                 args.index_assignments, args.min_gene_units, args.min_bias_genes, args.min_motif_units, args.assembly or '', args.preparation_json, args.preparation_tsv, args.source_assignments, args.source_summary)
+                 args.index_assignments, args.min_gene_units, args.min_bias_genes, args.min_motif_units, args.assembly or '', args.preparation_json, args.preparation_tsv, args.source_assignments, args.source_summary,
+                 args.small_rna, args.small_rna_panel, args.small_rna_genome, args.bowtie2)
 
 
 if __name__ == '__main__':

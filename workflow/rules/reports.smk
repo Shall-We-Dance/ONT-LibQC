@@ -25,6 +25,8 @@ rule reports:
             "workflow/scripts/report_microc_layout.py",
             "workflow/scripts/report_svg.py",
             "workflow/scripts/rna_comparison.css",
+            "workflow/scripts/small_rna_report.py",
+            "workflow/scripts/small_rna.css",
             "workflow/scripts/report_profiles.css",
             "workflow/scripts/report_profiles.js",
             "workflow/scripts/report_profile_band.py",

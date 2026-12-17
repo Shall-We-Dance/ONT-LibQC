@@ -46,6 +46,21 @@ class RnaBetaTests(unittest.TestCase):
     def options(self, assay='rnaseq', **values):
         return Options(sample='Synthetic', reference='synthetic', assay=assay, **values)
 
+    def test_small_rna_panel_only_mounts_for_dm6_rna(self):
+        panel = self.root / 'small.json'
+        panel.write_text('{}')
+        self.ref.update(small_rna_panel=str(panel), assembly='dm6')
+        for assay in ('rnaseq', 'clip'):
+            options = self.options(assay).check_catalog(public_catalog(self.catalog))
+            cfg, mounts = job_config(options, self.catalog, self.root, 1)
+            ref = cfg['references']['synthetic']
+            self.assertEqual('small_rna_panel' in ref, assay == 'rnaseq')
+            if assay == 'rnaseq':
+                self.assertEqual(mounts.exact[ref['small_rna_panel']], panel)
+        self.ref['assembly'] = 'hg38'
+        with self.assertRaisesRegex(ValueError, 'dm6'):
+            job_config(self.options().check_catalog(public_catalog(self.catalog)), self.catalog, self.root, 1)
+
     def test_screens_default_on_with_panels_and_respect_opt_out(self):
         public = public_catalog(self.catalog)
         public['references'][0].update(mycoplasma=True, spike_in=True)

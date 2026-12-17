@@ -372,7 +372,14 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     from custom_regions import report_html as custom_region_report
     custom_html=custom_region_report(out,sample,report_assembly,report_chrom_sizes,report_primary,scope_records,scopes,cfg['samples'][sample],Path(__file__).resolve().parents[2],report_mapq) if metric['assay']=='chromatin' else ""
     species_file = out / "qc/species_composition" / f"{sample}.json"
-    species_html = render_species(json.loads(species_file.read_text())) if cfg.get("species_composition", {}).get("indexes") else ""
+    species_html = ""
+    if cfg.get("species_composition", {}).get("indexes"):
+        species_html = render_species(json.loads(species_file.read_text()), small_rna=bool((rna_summary or {}).get("small_rna")))
+    small_html = ""
+    if (rna_summary or {}).get('small_rna'):
+        from small_rna_report import render as render_small_rna
+        small_html = render_small_rna(rna_summary['small_rna'],
+            {s['scope_id']: s.get('scope_name') for s in scopes}, f"../qc/rna/{sample}")
     rna_html = ""
     if metric['assay'] in {'rnaseq', 'clip'}:
         from rna_report import render_rna_section
@@ -384,7 +391,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     report=f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{sample} · ONT-LibQC</title>{favicon("assets/ont-libqc-mark.svg")}<style id="report-base-style">{REPORT_CSS}</style></head><body>
 {brand_bar("assets/ont-libqc-mark.svg")}
 <header class='report-hero'><h1 class='sample-name'>{html.escape(sample)}</h1><div class='hero-meta'><span>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq · beta','clip':'CLIP-seq · beta'}.get(metric['assay'],metric['assay']))}</span><span>{html.escape(report_assembly)}</span><span>{metric['raw_reads']:,} raw molecules</span><span class="report-version" title="Report release and original analysis date">{html.escape(definition_label)}</span></div></header>
-<nav class='report-nav'>{"<a href='#species-composition'>Species</a>" if species_html else ""}<a href='#sequencing'>Sequencing</a><a href='#library-shape'>Library quality</a><a href='#profiles'>{"Size &amp; Micro-C QC" if microc else "Size &amp; profiles"}</a>{"<a href='#rna-qc'>RNA QC · beta</a><a href='#contamination'>Contamination</a>" if rna_html else ""}{"" if rna_html else "<a href='#assay-qc'>Assay metrics</a>"}{"<a href='#custom-regions'>Custom regions</a>" if custom_html else ""}{microc_nav}{"<a href='#spike-screen'>Spike-in screen</a>" if metric.get('spike_in_mode')=='auto' or json.loads((out/'qc/spike_in'/f'{sample}.json').read_text()).get('mode')=='auto' else ''}<a href='../summary/index.html'>All samples</a></nav>
+<nav class='report-nav'>{"<a href='#species-composition'>Species</a>" if species_html else ""}<a href='#sequencing'>Sequencing</a><a href='#library-shape'>Library quality</a>{"<a href='#small-rna'>Small RNA</a>" if small_html else ""}<a href='#profiles'>{"Size &amp; Micro-C QC" if microc else "Size &amp; profiles"}</a>{"<a href='#rna-qc'>RNA QC · beta</a><a href='#contamination'>Contamination</a>" if rna_html else ""}{"" if rna_html else "<a href='#assay-qc'>Assay metrics</a>"}{"<a href='#custom-regions'>Custom regions</a>" if custom_html else ""}{microc_nav}{"<a href='#spike-screen'>Spike-in screen</a>" if metric.get('spike_in_mode')=='auto' or json.loads((out/'qc/spike_in'/f'{sample}.json').read_text()).get('mode')=='auto' else ''}<a href='../summary/index.html'>All samples</a></nav>
 <div class='traffic-grid'>{top}</div>
 {mixture_html}
 {species_html}
@@ -396,6 +403,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
 {reference_notes_html()}
 <details><summary>Size and adapter interpretation</summary><p>The 120–170 bp raw-size window is supportive only. Dimer-like units have a ≤{fmt(metric.get('adapter_dimer_max_bp'))}-bp central gap. Unreconstructed template matches remain candidates; resolved 11–50 bp inserts are retained. Full-library sizes include expected outer adapters and inferred physical indexes, including units with undetected outer handles. The main profile weights each recovered unit by its modeled full-library length; count-based profiles are expandable. Curves are conditional on sequencing and adapter recovery and do not measure TapeStation fluorescence or NGS molarity.</p></details>
 </section>
+{small_html}
 {profiles_html}
 {rna_html}
 {screen_html}

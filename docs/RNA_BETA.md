@@ -93,3 +93,35 @@ When technical bases inside the extracted insert are known, optional per-sample 
 Detailed evidence is supplied as JSON and downloadable tables for units, gene counts, junctions, profiles, rarefaction, and motifs. Use these denominators and evidence-status fields when comparing shallow libraries.
 
 Cohort similarity is an inactive research prototype. Report generation does not run or display it.
+
+## Drosophila small RNA
+
+For dm6, the RNA-seq workflow can screen short inserts alongside the STARlong transcript analysis. It reuses adapter reconstruction, sample index assignments and any configured RNA end trimming. It reads the prepared inserts directly, including units with multiple or no STAR hits. Orientations assume that the RNA sequence runs from P5 to P7.
+
+### Reference setup
+
+Build the offline panel once. Use matching FlyBase genome and annotation files with FlyBase contig names, including rDNA. The panel builder reads FASTA and GTF files in plain text or gzip format. No sample sequences are needed to build the panel.
+
+```sh
+python workflow/scripts/build_fly_small_rna.py \
+  --mature mature.fa \
+  --te D_mel_transposon_sequence_set_v10.2.fa \
+  --gtf dmel-all-r6.68.gtf \
+  --genome dmel-all-chromosome-r6.68.fasta \
+  --output dm6.small-rna.json
+```
+
+The tested inputs were [miRBase mature.fa](https://www.mirbase.org/download/) release 23.1 (475 dme entries), [FlyBase](https://flybase.org/downloads/bulkdata) r6.68, and [D. melanogaster TE consensus sequences v10.2](https://github.com/bergmanlab/drosophila-transposons/blob/master/releases/D_mel_transposon_sequence_set_v10.2.fa) (127 families). The builder joins structural RNA exons on the annotated strand and appends CCA to tRNAs that lack it. The output records input SHA-256 hashes.
+
+Add `small_rna_panel` with the path to the JSON file to `references.dm6` in the workflow config or operator catalog. The same reference needs `assembly: dm6`, a dm6 `bowtie2_index` and the usual RNA resources including a STAR index. Portal jobs mount the panel read-only for RNA-seq. References without a panel keep the regular analysis.
+
+The default `samples.<id>.small_rna: auto` runs the extra screen if at least 50 units and at least half of the non-dimer units in the sample or any assigned sublibrary are 18–35 nt after preparation. This is a routing heuristic. Set the value to `"on"` for a smaller library or `"off"` to skip the screen. CLIP and single-cell workflows are unchanged.
+
+### Reading the results
+
+- Each unit enters one class. Exact mature miRNA matches come first. miRNA-like matches keep the first eight bases and allow one substitution or a 1–2 nt difference at the 3′ end. These may include sequencing errors as well as biological variants. Equally good names share a count.
+- Next, full-length matches to structural RNAs take priority over TE consensus hits. Both screens allow one substitution. TE matches are checked on both strands. The [fly small RNA length groups](https://pmc.ncbi.nlm.nih.gov/articles/PMC10541861/) distinguish TE-associated piRNA candidates (23–29 nt), siRNA-like units (21 nt) and other TE matches. Candidates describe sequence evidence. This approach misses non-TE piRNAs and does not assign piRNA clusters.
+- 1U, 10A and antisense fractions use all TE-associated piRNA candidates as the denominator. Antisense refers to the TE consensus orientation. Only single-family hits enter the TE ranking. Library totals include unassigned units.
+- Bowtie2 checks the full insert against dm6 independently, ungapped with at most one mismatch and up to ten hits. Equally good locations and capped searches stay unresolved. Only single best sites contribute to the genomic overlap profile. TE consensus profiles also require one best coordinate and may combine genomic copies.
+- The ping-pong chart counts distinct opposite-strand 5′ site pairs at inclusive distances of 1–23 nt. Repeated starts count once per strand and library. For indexed samples the total sums the per-library counts and excludes unassigned units. Inspect 10 nt against its neighbors. Fewer than ten pairs at 10 nt trigger a descriptive low-count note. No significance test is applied.
+- In the report bundle, `data/rna/<sample>/small_rna.tsv.gz` gives one row per non-dimer unit with zero-based genomic and TE 5′ coordinates when resolved. `small_rna_counts.tsv` contains counts and units per million screened (RPM) by library, category, target, match type and TE strand. The total is a separate scope. The denominator includes all 18–35 nt units with a known orientation and unambiguous bases. The QC counts have no PCR deduplication. `summary.json` contains length, mapping, overlap and reference statistics.

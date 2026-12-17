@@ -47,9 +47,24 @@ rule rna_sources:
         """
 
 
+def small_rna_mode(wc):
+    value = config["samples"][wc.sample].get("small_rna", "auto")
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
+
+
+def small_rna_panel(wc):
+    panel = reference_for(wc.sample).get("small_rna_panel")
+    mode = small_rna_mode(wc)
+    return [panel] if panel and assay(wc.sample) == "rnaseq" and mode != "off" else []
+
+
 rule rna_qc:
     input:
         script="workflow/scripts/rna_qc.py",
+        small_script="workflow/scripts/small_rna.py",
+        small_panel=small_rna_panel,
         palette="workflow/scripts/report_palette.py",
         motifs="workflow/scripts/rna_motifs.py",
         sequences="workflow/scripts/library_sequences.py",
@@ -72,6 +87,10 @@ rule rna_qc:
     params:
         python=PYTHON,
         samtools=SAMTOOLS,
+        small=small_rna_mode,
+        small_args=lambda wc: ["--small-rna-panel", *small_rna_panel(wc),
+                              "--small-rna-genome", reference_for(wc.sample).get("bowtie2_index", ""),
+                              "--bowtie2", Bowtie2] if small_rna_panel(wc) else [],
         assay=lambda wc: assay(wc.sample),
         mapq=MAPQ,
         assembly=lambda wc: str(reference_for(wc.sample).get("assembly", reference_name(wc.sample))),
@@ -85,5 +104,5 @@ rule rna_qc:
           --index-assignments {input.assignments:q} --preparation-json {input.preparation:q} --assembly {params.assembly:q} \
           --preparation-tsv {input.preparation_units:q} --source-assignments {input.source_units:q} --source-summary {input.source_summary:q} \
           --sample {wildcards.sample:q} --assay {params.assay:q} --out-dir {output.evidence:q} \
-          --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
+          --small-rna {params.small:q} {params.small_args:q} --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
         """

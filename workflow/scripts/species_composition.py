@@ -186,7 +186,7 @@ def counts_table(title, scopes, species_keys, labels):
             f"<tbody>{''.join(rows)}</tbody></table></div>")
 
 
-def render(data):
+def render(data, *, small_rna=False):
     cdna = data.get("method") == "competitive-cdna-v1"
     if cdna and data.get("status") != "complete":
         message = ("No cDNA passed the barcode, UMI and length filters." if data.get("status") == "no_qualified_cdna"
@@ -270,6 +270,8 @@ def render(data):
                              f"RNA alignment uses {html.escape(data['host_assembly'])}.")
         method_note = ("Similar scores across genomes are reported as ambiguous. Conserved rRNA may match several species, "
                        "and splice junctions can reduce coverage in this genomic screen.")
+    short_note = ("<p>The standard species screen requires 30 aligned bases. Shorter inserts cannot receive a species call.</p>"
+                  "<details><summary>Standard species screen</summary>") if small_rna else ""
     return ("<section class='report-section' id='species-composition'><h2>Species composition</h2>"
             "<style>.species-row{display:grid;grid-template-columns:minmax(5em,18%) minmax(0,1fr);"
             "align-items:center;gap:1em;margin:.65em 0}.species-row .mixture-label{overflow-wrap:anywhere}"
@@ -281,12 +283,12 @@ def render(data):
             ".species-legend li{display:inline-flex;align-items:center;gap:.4em}"
             ".species-legend i{width:.85em;height:.85em;border-radius:2px}"
             ".species-bar,.species-legend i{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style>"
-            + intro + chart + "<details><summary>Counts and whole-library totals</summary><p>" + details_note + "</p>"
+            + short_note + intro + chart + "<details><summary>Counts and whole-library totals</summary><p>" + details_note + "</p>"
             + tables + microc_note + "<p>Distinct 10 kb windows with a "
             "confidently placed total-library insert (MAPQ ≥20): " + windows +
             ".</p><p>Bowtie 2 compares local alignments across the listed genomes. A match requires at least "
             "30 aligned bases, 70% query coverage, 85% identity and a 6-point lead over the next genome. "
-            + method_note + "</p></details></section>")
+            + method_note + "</p></details>" + ("</details>" if small_rna else "") + "</section>")
 
 
 def main():

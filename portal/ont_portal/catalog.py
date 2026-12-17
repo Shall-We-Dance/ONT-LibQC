@@ -117,6 +117,10 @@ def job_config(options,catalog,jobdir,cores):
     reference['microc_mapper']=microc_bwa_mapper(mapper,ref)
     reference.update(assembly=ref.get('assembly',options.reference),primary_chromosomes=options.primary_chromosomes or ref['primary_chromosomes'])
     if mapper=='starlong':
+        if options.assay == 'rnaseq' and ref.get('small_rna_panel'):
+            if reference['assembly'] != 'dm6' or not bt2_ready(ref.get('bowtie2_index')):
+                raise ValueError('Small RNA screening requires a dm6 Bowtie2 index')
+            reference['small_rna_panel'] = mounts.bind(ref['small_rna_panel'], '/refs/small-rna/panel.json')
         reference['star_index']=mounts.path(ref['star_index'])
         reference['star_alignment_memory_bytes']=star_memory_bytes(ref)
     if options.mapper=='minimap2': reference['minimap2_index']=mounts.path(ref['minimap2_index'])

@@ -1,0 +1,21 @@
+#small-rna .sr-cards,#small-rna .sr-grid{display:grid;gap:12px;margin:14px 0 20px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#small-rna .sr-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+#small-rna .sr-cards>div,#small-rna article{padding:14px 16px;border:1px solid #dae4ef;border-radius:10px;min-width:0;break-inside:avoid}
+#small-rna .sr-cards>div{background:#f6f9fc;color:#52677e;font-size:12px;font-variant-numeric:tabular-nums}
+#small-rna .sr-cards span{display:block;margin-bottom:4px;font-weight:600}
+#small-rna .sr-cards strong{color:#193750;font-size:1.4rem;margin-right:6px}
+#small-rna h4{margin:0;font-size:1rem;color:#23415e}
+#small-rna article p,#small-rna .sr-key{margin:5px 0 8px;font-size:12px;color:#52677e}
+#small-rna svg{display:block;width:100%;height:auto;font:12px Arial,sans-serif;fill:#41566e}
+#small-rna .sr-key{display:flex;flex-wrap:wrap;gap:5px 14px}
+#small-rna .sr-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+#small-rna article table{width:100%;min-width:0;font-size:13px;table-layout:auto}
+#small-rna article :is(td,th){padding:6px 8px;text-align:right;white-space:normal;font-variant-numeric:tabular-nums}
+#small-rna article th:first-child{text-align:left;overflow-wrap:anywhere}
+#small-rna article td:last-child{width:25%}
+#small-rna .sr-track{height:4px;background:#edf2f7;margin-top:2px}
+#small-rna .sr-track i{display:block;background:#186e83;height:100%}
+#small-rna article:nth-child(3) .sr-track i{background:#bd4a32}
+#small-rna .sr-detail{border-top:1px solid #dae4ef;padding:10px 0}
+@media screen and (max-width:900px){#small-rna .sr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#small-rna .sr-grid{grid-template-columns:1fr}}
+@media print{#small-rna{print-color-adjust:exact;-webkit-print-color-adjust:exact}#small-rna .sr-cards>div,#small-rna article{padding:5px}#small-rna article :is(td,th),#small-rna .sr-key,#small-rna article p,#small-rna .sr-cards>div{font-size:8pt;padding:2px}#small-rna .sr-cards strong{font-size:11pt}}
