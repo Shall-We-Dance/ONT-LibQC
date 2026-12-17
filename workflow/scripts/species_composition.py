@@ -76,7 +76,7 @@ def queries(raw, table, output, expected_reads, leg_length=None):
     return scopes
 
 
-def parse_hit(line):
+def parse_hit(line, *, short=False):
     fields = line.rstrip().split("\t")
     if int(fields[1]) & (4 | 256 | 2048):
         return None
@@ -85,8 +85,12 @@ def parse_hit(line):
         ops[op] += int(length)
     aligned = sum(ops[k] for k in "M=XI")
     tags = {t[:2]: int(t[5:]) for t in fields[11:] if t.startswith(("AS:i:", "NM:i:"))}
-    eligible = (aligned >= 30 and aligned >= 0.70 * len(fields[9])
-                and tags["NM"] <= 0.15 * (aligned + ops["D"]))
+    if short:
+        n = len(fields[9])
+        eligible = (21 <= n <= 35 and fields[5] == f"{n}M" and tags["NM"] <= (1 if n >= 24 else 0))
+    else:
+        eligible = (aligned >= 30 and aligned >= 0.70 * len(fields[9])
+                    and tags["NM"] <= 0.15 * (aligned + ops["D"]))
     mq = int(fields[4])
     window = (fields[2], (int(fields[3]) - 1) // 10000) if 20 <= mq < 255 else None
     return int(fields[0]), tags["AS"], eligible, window
@@ -143,22 +147,59 @@ def classify(scopes, hits, panel, reference, leg_length=None, *, scope_ids=()):
     return result
 
 
-def align_hits(fasta, size, indexes, bowtie2, threads):
+def align_hits(fasta, size, indexes, bowtie2, threads, *, short=False):
+    # Fixed mismatch cost keeps scores comparable across all genomes.
+    mode = (["--end-to-end", "--very-sensitive", "-N", "0", "-L", "18",
+             "--ignore-quals", "--mp", "6,6", "--score-min", "L,-6,0",
+             "--rdg", "20,20", "--rfg", "20,20"] if short else ["--very-sensitive-local"])
     hits = [[] for _ in range(size)]
     for species, prefix in indexes.items():
         if not size:
             break
-        cmd = [bowtie2, "--very-sensitive-local", "--no-unal", "--no-hd", "-f", "-p",
+        cmd = [bowtie2, *mode, "--no-unal", "--no-hd", "-f", "-p",
                str(threads), "-x", str(prefix), "-U", str(fasta)]
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as process:
             for line in process.stdout:
-                hit = parse_hit(line)
+                hit = parse_hit(line, short=short)
                 if hit is not None:
                     idx, score, eligible, window = hit
                     hits[idx].append((species, score, eligible, window))
             if process.wait():
                 raise RuntimeError(f"Species screen failed for {species}")
     return hits
+
+
+def short_screen(directory, fastq, fasta, indexes, bowtie2, threads, reference, scope_ids):
+    """Use the same trimmed units as small RNA QC, without conditioning on a host hit."""
+    from rna_prepare import fastq_records
+    evidence = Path(directory) / "small_rna.tsv.gz"
+    if not evidence.exists():
+        return None
+    eligible = {}
+    with gzip.open(evidence, "rt") as handle:
+        for row in csv.DictReader(handle, delimiter="\t"):
+            if row["genome"] != "not_screened" and 21 <= int(row["length"]) <= 35:
+                scope = row["scope_id"]
+                eligible[row["unit_id"]] = ("Unassigned index" if scope == "unassigned" else scope,
+                                             int(row["length"]))
+    scopes = []
+    with fasta.open("w") as out:
+        for name, sequence, _ in fastq_records(fastq):
+            if name not in eligible:
+                continue
+            scope, length = eligible.pop(name)
+            if len(sequence) != length or set(sequence) - set("ACGT"):
+                raise ValueError("Small RNA evidence does not match prepared inserts")
+            out.write(f">{len(scopes)}\n{sequence}\n")
+            scopes.append(scope)
+    if eligible:
+        raise ValueError("Missing prepared small RNA inserts")
+    hits = align_hits(fasta, len(scopes), indexes, bowtie2, threads, short=True)
+    result = classify(scopes, hits, indexes, reference, scope_ids=scope_ids)
+    result["rows"] = [row for row in result["rows"] if row["scope"] != RAW]
+    result.update(method="competitive-small-rna-v1", no_alignment=sum(not h for h in hits),
+                  below_threshold=sum(bool(h) and not any(x[2] for x in h) for h in hits))
+    return result
 
 
 def percent(n, total):
@@ -186,7 +227,10 @@ def counts_table(title, scopes, species_keys, labels):
             f"<tbody>{''.join(rows)}</tbody></table></div>")
 
 
-def render(data, *, small_rna=False):
+def render(data):
+    standard = data
+    data = data.get("small_rna_screen", data)
+    short = data.get("method") == "competitive-small-rna-v1"
     cdna = data.get("method") == "competitive-cdna-v1"
     if cdna and data.get("status") != "complete":
         message = ("No cDNA passed the barcode, UMI and length filters." if data.get("status") == "no_qualified_cdna"
@@ -270,8 +314,20 @@ def render(data, *, small_rna=False):
                              f"RNA alignment uses {html.escape(data['host_assembly'])}.")
         method_note = ("Similar scores across genomes are reported as ambiguous. Conserved rRNA may match several species, "
                        "and splice junctions can reduce coverage in this genomic screen.")
-    short_note = ("<p>The standard species screen requires 30 aligned bases. Shorter inserts cannot receive a species call.</p>"
-                  "<details><summary>Standard species screen</summary>") if small_rna else ""
+    method = ("Bowtie 2 compares local alignments across the listed genomes. A match requires at least "
+              "30 aligned bases, 70% query coverage, 85% identity and a 6-point lead over the next genome. "
+              + method_note)
+    if short:
+        intro = (f"<p>{rows[0]['n']:,} of {standard['rows'][0]['n']:,} inserts screened · "
+                 f"21–35 nt · {len(panel)} genomes</p>")
+        details_note = ("Each bar uses the screened inserts in that library. "
+                        f"{data['no_alignment']:,} had no full-length match within one substitution. "
+                        f"Another {data['below_threshold']:,} missed the exact-match requirement for 21–23 nt.")
+        method = ("Bowtie 2 compares the entire trimmed insert without gaps. We require an exact match "
+                  "at 21–23 nt and allow one substitution at 24–35 nt. Ties between species are ambiguous. "
+                  "Multiple loci within one species count once. Rare matches can occur by chance.")
+        if standard is not data:
+            tables += counts_table("Standard screen · minimum 30 aligned bases", standard["rows"], table_order, labels)
     return ("<section class='report-section' id='species-composition'><h2>Species composition</h2>"
             "<style>.species-row{display:grid;grid-template-columns:minmax(5em,18%) minmax(0,1fr);"
             "align-items:center;gap:1em;margin:.65em 0}.species-row .mixture-label{overflow-wrap:anywhere}"
@@ -283,16 +339,16 @@ def render(data, *, small_rna=False):
             ".species-legend li{display:inline-flex;align-items:center;gap:.4em}"
             ".species-legend i{width:.85em;height:.85em;border-radius:2px}"
             ".species-bar,.species-legend i{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style>"
-            + short_note + intro + chart + "<details><summary>Counts and whole-library totals</summary><p>" + details_note + "</p>"
+            + intro + chart + "<details><summary>Counts and whole-library totals</summary><p>" + details_note + "</p>"
             + tables + microc_note + "<p>Distinct 10 kb windows with a "
             "confidently placed total-library insert (MAPQ ≥20): " + windows +
-            ".</p><p>Bowtie 2 compares local alignments across the listed genomes. A match requires at least "
-            "30 aligned bases, 70% query coverage, 85% identity and a 6-point lead over the next genome. "
-            + method_note + "</p></details>" + ("</details>" if small_rna else "") + "</section>")
+            ".</p><p>" + method + "</p></details></section>")
+
 
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--rna", nargs=2, metavar=("RNA_DIR", "PREPARED_FASTQ"))
     parser.add_argument("--raw", nargs="+", required=True)
     for key in ("table", "summary", "reference", "indexes", "output"):
         parser.add_argument("--"+key, required=True)
@@ -317,8 +373,12 @@ def main():
             raise ValueError("Species panel needs the selected reference and a competitor")
         size = len(scopes) * (2 if leg_length is not None else 1)
         hits = align_hits(fasta, size, indexes, args.bowtie2, args.threads)
-        result = classify(scopes, hits, indexes, args.reference, leg_length,
-                          scope_ids=[p['scope_id'] for p in detected_index_pairs(summary.get('index_pairing', {}))])
+        scope_ids = [p["scope_id"] for p in detected_index_pairs(summary.get("index_pairing", {}))]
+        result = classify(scopes, hits, indexes, args.reference, leg_length, scope_ids=scope_ids)
+        if args.rna:
+            short = short_screen(*args.rna, fasta, indexes, args.bowtie2, args.threads, args.reference, scope_ids)
+            if short is not None:
+                result["small_rna_screen"] = short
         pending = Path(tmp) / "aggregate.json"
         pending.write_text(json.dumps(result, indent=2) + "\n")
         pending.replace(target)

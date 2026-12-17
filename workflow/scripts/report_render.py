@@ -374,7 +374,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     species_file = out / "qc/species_composition" / f"{sample}.json"
     species_html = ""
     if cfg.get("species_composition", {}).get("indexes"):
-        species_html = render_species(json.loads(species_file.read_text()), small_rna=bool((rna_summary or {}).get("small_rna")))
+        species_html = render_species(json.loads(species_file.read_text()))
     small_html = ""
     if (rna_summary or {}).get('small_rna'):
         from small_rna_report import render as render_small_rna

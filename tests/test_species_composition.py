@@ -139,3 +139,54 @@ class SpeciesCompositionTests(unittest.TestCase):
             self.assertEqual(rows[RAW]["counts"], {"hg38": 1})
             self.assertEqual(rows["lib02"]["n"], 2)
             self.assertIn("Human (expected)", render(data))
+
+
+class ShortSpeciesTests(unittest.TestCase):
+    def test_short_threshold_and_standard_filter(self):
+        from species_composition import parse_hit
+        def line(n, edits, cigar=None):
+            return f"0\t0\tchr1\t1\t42\t{cigar or str(n)+'M'}\t*\t0\t0\t{'A'*n}\t*\tAS:i:{-6*edits}\tNM:i:{edits}"
+
+        for n, nm, expected in [(20, 0, False), (21, 0, True), (23, 1, False),
+                                (24, 1, True), (30, 2, False), (35, 1, True), (36, 0, False)]:
+            self.assertEqual(parse_hit(line(n, nm), short=True)[2], expected)
+        self.assertFalse(parse_hit(line(25, 0, '1S24M'), short=True)[2])
+        self.assertFalse(parse_hit(line(25, 1, '12M1I12M'), short=True)[2])
+        self.assertFalse(parse_hit(line(25, 0))[2])
+
+    @unittest.skipUnless(shutil.which('bowtie2-build') and shutil.which('bowtie2'), 'Bowtie 2 required')
+    def test_short_screen_uses_prepared_sequences_and_competes_across_species(self):
+        from species_composition import short_screen
+        rng = random.Random(42)
+        host, other, shared, absent = [''.join(rng.choices('ACGT', k=40)) for _ in range(4)]
+        mutate = lambda s: s[:-1] + ('C' if s[-1] == 'A' else 'A')
+        seqs = [host[:21], other[:22], shared[:25], mutate(host[:24]), mutate(other[:23]),
+                absent[:30], host[:19], host[:25]]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            panel = {}
+            for key, seq in [('dm6', host), ('mm39', other)]:
+                source = root / (key + '.fa')
+                source.write_text(f'>one\n{seq}\n>two\n{shared}\n')
+                panel[key] = root / key
+                subprocess.run(['bowtie2-build', '--quiet', source, panel[key]], check=True)
+            fastq = root / 'query.fq'
+            fastq.write_text(''.join(f'@{i}\n{s}\n+\n{"I"*len(s)}\n' for i, s in enumerate(seqs)))
+            args = (root, fastq, root / 'out.fa', panel, 'bowtie2', 1, 'dm6', ['lib01', 'lib02'])
+            self.assertIsNone(short_screen(*args))
+            with gzip.open(root / 'small_rna.tsv.gz', 'wt') as f:
+                f.write('unit_id\tscope_id\tlength\tgenome\n')
+                for i, seq in enumerate(seqs):
+                    status = 'not_screened' if i == 7 else 'unmapped'
+                    f.write(f'{i}\tlib01\t{len(seq)}\t{status}\n')
+            short = short_screen(*args)
+            self.assertEqual(short['rows'][0]['counts'], {'dm6': 2, 'mm39': 1, AMBIG: 1, NONE: 2})
+            self.assertEqual(short['no_alignment'], 1)
+            self.assertEqual(short['below_threshold'], 1)
+            standard = classify(['lib01']*8, [[]]*8, panel, 'dm6')
+            standard['small_rna_screen'] = short
+            text = render(standard)
+            self.assertIn('6 of 8 inserts', text)
+            self.assertIn("class='species-bar'", text.split('<details>')[0])
+            self.assertNotIn('Shorter inserts cannot receive', text)
+            self.assertIn('Standard screen', text)
