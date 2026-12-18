@@ -311,7 +311,7 @@ def check_refreshed_layout(browser, original, refreshed, repeated, sample):
             previous, current, again = snapshots
             for selector, before, after in zip(selectors, previous, current):
                 if selector.startswith(('.report-hero', '.hero-meta', '.report-export', '#report-export')):
-                    assert before == after, (sample, media, width, selector, 'Export header changed')
+                    assert before == after, (sample, media, width, selector, 'Export header changed', before, after)
                 elif before:
                     assert after, (sample, media, width, selector, 'Missing after refresh')
             differences=[(selectors[i],a,b) for i,(a,b) in enumerate(zip(current, again)) if a!=b]

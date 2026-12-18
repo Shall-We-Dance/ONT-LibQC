@@ -21,9 +21,8 @@ def add_pdf_export(document, *, refresh=False):
     if not hero:
         return document
     controls = ('<div class="report-export-controls">'
-                '<label class="report-export-choice">'
                 '<select id="report-export-content" aria-label="PDF contents" title="Overview includes visible sections; all details includes the complete report and metric notes">'
-                '<option value="overview">Overview</option><option value="full">All details</option></select></label>'
+                '<option value="overview">Overview</option><option value="full">All details</option></select>'
                 '<button type="button" id="report-export-pdf" aria-describedby="report-export-status">'
                 '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">'
                 '<path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" stroke="currentColor" '
@@ -34,7 +33,6 @@ def add_pdf_export(document, *, refresh=False):
     document = re.sub(r'</header\s*>', lambda match: match[0] + feedback, document, count=1, flags=re.I)
     screen_css = '''
 .report-export-controls{float:right;display:flex;align-items:stretch;gap:6px;margin:0 0 12px 18px}
-.report-export-choice{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted,#5b6d82)}
 .report-export-controls select{width:auto;max-width:130px;padding:8px;color:var(--muted,#5b6d82);background:white;font-size:13px}
 .report-export-controls button{display:inline-flex;align-items:center;gap:7px;background:#fff;color:var(--blue,#2a6cbd);border:1px solid var(--line,#dce5f0);border-radius:6px;padding:8px 12px;font-family:inherit;font-size:13px;font-weight:500;line-height:1.4;white-space:nowrap}
 .report-export-controls button:hover{background:var(--blue-soft,#edf4fc);border-color:var(--blue,#2a6cbd)}
