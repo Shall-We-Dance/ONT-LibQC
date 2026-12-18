@@ -48,7 +48,7 @@ class Store:
             CREATE INDEX IF NOT EXISTS admission_subject_created ON admission_events(subject, created);
             CREATE TABLE IF NOT EXISTS service (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             ''')
-        # Serialize the additive migration across web, worker and mail processes.
+        # Serialize schema migrations across web, worker and mail processes.
         with self.connect(immediate=True) as c:
             if 'batch_id' not in {r['name'] for r in c.execute('PRAGMA table_info(jobs)')}:
                 c.execute('ALTER TABLE jobs ADD COLUMN batch_id TEXT')
@@ -62,14 +62,21 @@ class Store:
             c.execute('CREATE TABLE IF NOT EXISTS report_links (key_hash TEXT PRIMARY KEY, job_id TEXT NOT NULL, file TEXT NOT NULL, expires INTEGER NOT NULL)')
             c.execute('CREATE INDEX IF NOT EXISTS report_links_job ON report_links(job_id)')
             c.execute('CREATE INDEX IF NOT EXISTS report_links_expires ON report_links(expires)')
+            # SQLite can compare NEW.expires as a number against strftime's text
+            # by storage class, causing even future deadlines to trigger cleanup.
+            for trigger in ('report_links_cleanup', 'sublibrary_names_expiry'):
+                existing = c.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",
+                                     (trigger,)).fetchone()
+                if existing and "NEW.expires<=strftime(" in existing['sql']:
+                    c.execute(f'DROP TRIGGER {trigger}')
             c.execute("""CREATE TRIGGER IF NOT EXISTS report_links_cleanup AFTER UPDATE OF status,expires ON jobs
-                WHEN NEW.status='expired' OR NEW.expires<=strftime('%s','now')
+                WHEN NEW.status='expired' OR NEW.expires<=CAST(strftime('%s','now') AS INTEGER)
                 BEGIN DELETE FROM report_links WHERE job_id=NEW.id; END""")
             c.execute("""CREATE TABLE IF NOT EXISTS sublibrary_names (
                        job_id TEXT NOT NULL, sample TEXT NOT NULL, revision INTEGER NOT NULL,
                        names TEXT NOT NULL, PRIMARY KEY (job_id, sample))""")
             c.execute("""CREATE TRIGGER IF NOT EXISTS sublibrary_names_expiry AFTER UPDATE OF expires,status ON jobs
-                       WHEN NEW.status='expired' OR NEW.expires<=strftime('%s','now')
+                       WHEN NEW.status='expired' OR NEW.expires<=CAST(strftime('%s','now') AS INTEGER)
                        BEGIN DELETE FROM sublibrary_names WHERE job_id=NEW.id; END""")
             c.execute("""CREATE TRIGGER IF NOT EXISTS sublibrary_names_delete AFTER DELETE ON jobs
                        BEGIN DELETE FROM sublibrary_names WHERE job_id=OLD.id; END""")

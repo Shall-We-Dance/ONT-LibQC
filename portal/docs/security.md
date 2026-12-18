@@ -75,7 +75,7 @@ Both services load operator settings from one private `runtime/limits.yaml`. New
 | Report size | 100 MiB per bundle; HTML pages at most 4 MiB |
 | Total published report storage | 2 GiB |
 | Administrator log | 10 MiB hard file-size limit per job |
-| Report retention | 30 days after completion |
+| Report retention | 180 days after completion |
 
 The batch endpoint accepts the entire batch or rejects it without creating any jobs. The browser uploads files sequentially, waits and retries when upload capacity is occupied, restores all batch links after a refresh, and polls active tasks every 10 seconds (30 seconds in a hidden tab). Completed tasks are checked every 20 minutes to refresh report links; opening an expired link from the task page also renews it on demand. Rate-limited polling pauses according to `Retry-After` and adds jitter; it does not retry a non-idempotent submission automatically.
 
