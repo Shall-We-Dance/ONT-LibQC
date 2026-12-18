@@ -10,7 +10,7 @@ TE_CLASSES={'DNA','LINE','SINE','LTR','RC','Retroposon','PLE','Helitron'}
 def read_sizes(path):
     return {v[0]:int(v[1]) for line in Path(path).read_text().splitlines() if (v:=line.split())}
 
-def prepare(source,fmt,sizes_path,source_sizes_path,output,assembly,source_url,aliases_path=None,primary=None):
+def chromosome_map(sizes_path, source_sizes_path, aliases_path, primary):
     sizes=read_sizes(sizes_path);source_sizes=read_sizes(source_sizes_path);aliases={c:c for c in sizes}
     for c in sizes:aliases.setdefault(c[3:] if c.startswith('chr') else 'chr'+c,c)
     if aliases_path:
@@ -27,7 +27,12 @@ def prepare(source,fmt,sizes_path,source_sizes_path,output,assembly,source_url,a
             matching[name]=c
     missing=set(primary or sizes)-set(matching.values())
     if missing:raise ValueError(f'Repeat source lacks required chromosomes: {sorted(missing)}')
-    opener=gzip.open if str(source).endswith('.gz') else open
+    return sizes, matching
+
+
+def prepare(source,fmt,sizes_path,source_sizes_path,output,assembly,source_url,aliases_path=None,primary=None):
+    sizes, matching = chromosome_map(sizes_path, source_sizes_path, aliases_path, primary)
+    opener=gzip.open if str(source).endswith(".gz") else open
     intervals=collections.defaultdict(list);classes=collections.Counter();excluded=collections.Counter();rows=0
     with opener(source,'rt') as handle:
         for line in handle:

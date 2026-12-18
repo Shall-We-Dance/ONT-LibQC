@@ -1,0 +1,106 @@
+{
+  "hg38": {
+    "assembly": "hg38",
+    "format": "rmsk",
+    "sha256": {
+      "repeats.gz": "db60e6aa7ac175f8f5465cd01b48b550e67e1fb0fd828608d8343481867bb276",
+      "source.sizes": "e1d9152418038457a959e949d99c9caf7ae3e4f87cfbb4ffe7d8b9a54ba1202b"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/rmsk.txt.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes"
+    }
+  },
+  "mm39": {
+    "assembly": "mm39",
+    "format": "rmsk",
+    "sha256": {
+      "repeats.gz": "fae94642002797fdfc50a775fbee300cc122f17ed3093d826cfc74817643e869",
+      "source.sizes": "acd0edeab2409fe5e112444846dd89c4f8873df1f8ee4ca616aed6cf75be2a05"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/goldenPath/mm39/database/rmsk.txt.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/goldenPath/mm39/bigZips/mm39.chrom.sizes"
+    }
+  },
+  "dm6": {
+    "assembly": "dm6",
+    "format": "rmsk",
+    "sha256": {
+      "repeats.gz": "40616a52925ff34cd8187d4ba0cfba3edf933111ee4c1f61faad563d10b109fd",
+      "source.sizes": "6b390aa891d6530f5d824fcbedb07010c214987a1d6445312a60bb17d4717248"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/goldenPath/dm6/database/rmsk.txt.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/goldenPath/dm6/bigZips/dm6.chrom.sizes"
+    }
+  },
+  "ce11": {
+    "assembly": "WBcel235",
+    "format": "rmsk",
+    "sha256": {
+      "repeats.gz": "309ae507d38dd4036079a99358e6c42726a26c010abda618264c88cd586ab631",
+      "source.sizes": "23ea9e94fed2b21e2610788cfb2691c15e515abb9526a1112fb568581f6f5b93"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/goldenPath/ce11/database/rmsk.txt.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/goldenPath/ce11/bigZips/ce11.chrom.sizes"
+    }
+  },
+  "GRCz12ab": {
+    "assembly": "GRCz12ab",
+    "format": "out",
+    "sha256": {
+      "repeats.gz": "9161a9e753e7f23c7f2e685eca492b52d01d36abf66a605ed2538e709472c86c",
+      "source.sizes": "5625ac26da7b88e55a4671402fda970fd3ce90220c4da81ffd6c2df33687ca21",
+      "aliases.txt": "b9893e9fda0bd54ceb255e238bb735614dc21d56dea8ff3afd0d0ac463c67e43"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/hubs/GCF/052/040/795/GCF_052040795.1/GCF_052040795.1.repeatMasker.out.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/hubs/GCF/052/040/795/GCF_052040795.1/GCF_052040795.1.chrom.sizes.txt",
+      "aliases.txt": "https://hgdownload.soe.ucsc.edu/hubs/GCF/052/040/795/GCF_052040795.1/GCF_052040795.1.chromAlias.txt"
+    }
+  },
+  "TAIR10": {
+    "assembly": "TAIR10.1",
+    "format": "out",
+    "sha256": {
+      "repeats.gz": "ac4172745f922b5357108a6db683c9b4e56bf1c49bcff364919b054033756372",
+      "source.sizes": "dfe6dec39b52cdeedc05898bf03c56a78a5cf4b2a55c1691adb00ead1d000e6d",
+      "aliases.txt": "df4b3c9781d7d743fe3447c84152371d453ec56775fe5aba56b0646a0ca6346f"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/001/735/GCF_000001735.4/GCF_000001735.4.repeatMasker.out.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/001/735/GCF_000001735.4/GCF_000001735.4.chrom.sizes.txt",
+      "aliases.txt": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/001/735/GCF_000001735.4/GCF_000001735.4.chromAlias.txt"
+    }
+  },
+  "sacCer3": {
+    "assembly": "R64",
+    "format": "out",
+    "sha256": {
+      "repeats.gz": "3509dccec0ab0cdc0b5304a9c3e5c38d43057989861e4690dc1606cfc799d77a",
+      "source.sizes": "d3048ecafaf30d21d459da8647ef67001cac32f1806dbc74d9dca3e8afceaa19",
+      "aliases.txt": "cf05fc32d0b66f74fa04ab9c17cb65879734dacdeb8feeb12f6d5113e9795f1e"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/146/045/GCF_000146045.2/GCF_000146045.2.repeatMasker.out.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/146/045/GCF_000146045.2/GCF_000146045.2.chrom.sizes.txt",
+      "aliases.txt": "https://hgdownload.soe.ucsc.edu/hubs/GCF/000/146/045/GCF_000146045.2/GCF_000146045.2.chromAlias.txt"
+    }
+  },
+  "ARS_UCD2": {
+    "assembly": "ARS-UCD2.0",
+    "format": "out",
+    "sha256": {
+      "repeats.gz": "d830c8a7262b32a44e39b7cd882426da0e3a5c865a4077b3b6182823df2dcf5a",
+      "source.sizes": "634944b1a8656ba4cd4a850c757f8ca5e5337c1e0b00931237a0db25a3edf173",
+      "aliases.txt": "1ad9a322f1d41114866885b74a53c6fb1b4e31a1ceba3da0e623826f1f851c8b"
+    },
+    "urls": {
+      "repeats.gz": "https://hgdownload.soe.ucsc.edu/hubs/GCF/002/263/795/GCF_002263795.3/GCF_002263795.3.repeatMasker.out.gz",
+      "source.sizes": "https://hgdownload.soe.ucsc.edu/hubs/GCF/002/263/795/GCF_002263795.3/GCF_002263795.3.chrom.sizes.txt",
+      "aliases.txt": "https://hgdownload.soe.ucsc.edu/hubs/GCF/002/263/795/GCF_002263795.3/GCF_002263795.3.chromAlias.txt"
+    }
+  }
+}

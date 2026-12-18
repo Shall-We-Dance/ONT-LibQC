@@ -127,7 +127,8 @@ def job_config(options,catalog,jobdir,cores):
         if options.assay == 'rnaseq':
             # Generic small RNA resources; any missing one only removes its classes from the report.
             mirbase = ref.get('mirbase_mature') or catalog.get('small_rna', {}).get('mirbase_mature')
-            for key, value, name in (('repeatmasker', ref.get('repeatmasker'), 'repeatmasker'),
+            repeats = ref.get('small_rna_repeatmasker') or ref.get('repeatmasker')
+            for key, value, name in (('repeatmasker', repeats, 'repeatmasker'),
                                      ('mirbase_mature', mirbase, 'mature')):
                 if value:
                     suffix = ''.join(Path(value).suffixes[-2:]) if str(value).endswith('.gz') else Path(value).suffix

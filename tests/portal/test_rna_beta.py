@@ -64,6 +64,14 @@ class RnaBetaTests(unittest.TestCase):
                 self.assertEqual(ref['small_rna_mirbase_species'], 'hsa')
                 self.assertIs(ref['small_rna_pirna'], False)
 
+    def test_small_rna_uses_dedicated_table_before_legacy_repeatmasker(self):
+        table = self.root / 'host.out.gz'
+        table.touch()
+        self.ref.update(small_rna_repeatmasker=str(table), repeatmasker='single-cell.rmsk.gz')
+        cfg, mounts = job_config(self.options().check_catalog(public_catalog(self.catalog)), self.catalog, self.root, 1)
+        dest = cfg['references']['synthetic']['repeatmasker']
+        self.assertEqual(mounts.exact[dest], table)
+
     def test_species_and_rna_options_reach_workflow(self):
         options = self.options().check_catalog(public_catalog(self.catalog))
         for mode in ('on', 'off', 'auto', True, False):
