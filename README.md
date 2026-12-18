@@ -6,13 +6,24 @@
 
 [Web server](https://ontlibqc.org) · [Example reports](https://ontlibqc.org/example/index.html) · [Run locally](#run-your-data) · [Self-hosting](portal/README.md) · [Citation](#citation)
 
-ONT-LibQC uses shallow Oxford Nanopore sequencing to check finished **Chromatin and Micro-C libraries**. It identifies i5/i7 index pairs and reports fragment sizes, mapping rates and assay-specific QC for each library and its sublibraries.
+ONT-LibQC uses shallow Oxford Nanopore sequencing to check finished **NGS libraries** before deep sequencing. It reconstructs library molecules from ONT reads so you can inspect adapter structure, spot adapter dimers and compare fragment sizes. For pooled libraries, it identifies i5/i7 index pairs and shows how much each sublibrary contributes to the pool.
 
-Beta workflows are available for [RNA-seq and CLIP-seq](docs/RNA_BETA.md) and for [single-cell RNA-seq](docs/SCRNA_QC.md). The single-cell workflow supports 10x Chromium, MGI C4 and Parse libraries. Run it locally or select **scRNA-seq (Beta)** in the portal for a supported reference.
+With the relevant reference panels, you can also [check species composition](docs/SPECIES_SCREEN.md), look for unexpected species and screen for Mycoplasma and spike-ins.
+
+## What can I check in my library?
+
+| Library type | What to look for |
+| --- | --- |
+| **Chromatin** (ATAC-seq, ChIP-seq, CUT&RUN, CUT&Tag) | Compare enrichment across promoters and gene bodies. Inspect coverage around transcription start and end sites or regions from your own BED file. |
+| **Micro-C** | Assess digestion from MNase fragment sizes and inspect ligation junctions. Follow pairs through filtering and compare cis and trans contacts. |
+| [**RNA-seq**](docs/RNA_BETA.md) (Beta) | Compare RNA family proportions, check ribosomal RNA abundance and inspect coverage across the 5′ UTR, coding sequence and 3′ UTR. |
+| [**Small RNA**](docs/RNA_BETA.md#small-rna) (within RNA-seq, Beta) | Compare insert lengths by RNA class and sublibrary. Explore mature miRNAs, piRNA candidates and siRNA-like sequences. |
+| [**CLIP-seq**](docs/RNA_BETA.md#clip-sequence-preferences) (Beta) | Examine RNA composition, strand bias, insert endpoints and enriched sequence motifs. |
+| [**Single-cell RNA-seq**](docs/SCRNA_QC.md) (Beta) | Identify supported 10x Chromium, MGI C4 and Parse layouts. Check barcode and UMI recovery, barcode ranks and gene assignments. |
 
 ## Try it online
 
-Upload FASTQ files at **[ontlibqc.org](https://ontlibqc.org)**, then choose a reference and assay for each library. Email is optional; save the private task link to return to your results. The server accepts up to 16 files per batch, 50 MB each, and keeps reports for 30 days. Do not submit patient data or other sensitive personal data.
+Upload FASTQ files at **[ontlibqc.org](https://ontlibqc.org)**, then choose a reference and assay for each library. Email is optional; save the private task link to return to your results. The server accepts up to 16 files per batch, 50 MB each, and keeps reports for 180 days. Do not submit patient data or other sensitive personal data.
 
 Library structure is detected automatically for single- and dual-index libraries, including the overlapping P5/Read-1 junction in TruSeq single-index adapters. An undetected index end remains unknown rather than being treated as absent. Use **Customize** for fixed-length UMIs or custom adapters. [Help](https://ontlibqc.org/help) covers settings, input limits and result interpretation.
 

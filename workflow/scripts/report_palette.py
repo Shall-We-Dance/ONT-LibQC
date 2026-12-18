@@ -5,6 +5,9 @@ SUBLIBRARY_COLORS = ('#2878c8', '#df7a14', '#219357', '#9356c0', '#ca4d87', '#11
 POOLED = '#496576'
 AMBIGUOUS_COLOR = '#a4a49c'
 UNASSIGNED_COLOR = '#dddcd4'
+# Above this many sublibraries the report changes layout: tables put one library on each row,
+# and long lists of cards fold into one group.
+WIDE_SCOPES = 6
 
 
 def scope_color(scope, index=None):

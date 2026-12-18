@@ -46,6 +46,40 @@ class RnaBetaTests(unittest.TestCase):
     def options(self, assay='rnaseq', **values):
         return Options(sample='Synthetic', reference='synthetic', assay=assay, **values)
 
+    def test_small_rna_resources_mount_for_any_rna_seq_reference(self):
+        repeats, mature = self.root / 'genome.fa.out.gz', self.root / 'mature.fa'
+        repeats.write_bytes(b'')
+        mature.write_text('>hsa-miR-1\nUGGAAUGUAAAGAAGUAUGUAU\n')
+        self.ref.update(repeatmasker=str(repeats), assembly='hg38', small_rna_mirbase_species='hsa', small_rna_pirna=False)
+        self.catalog['small_rna'] = {'mirbase_mature': str(mature)}
+        for assay in ('rnaseq', 'clip'):
+            options = self.options(assay).check_catalog(public_catalog(self.catalog))
+            cfg, mounts = job_config(options, self.catalog, self.root, 1)
+            ref = cfg['references']['synthetic']
+            self.assertEqual('repeatmasker' in ref, assay == 'rnaseq')
+            if assay == 'rnaseq':
+                self.assertEqual(mounts.exact[ref['repeatmasker']], repeats)
+                self.assertEqual(mounts.exact[ref['mirbase_mature']], mature)
+                self.assertTrue(ref['repeatmasker'].endswith('.out.gz'))
+                self.assertEqual(ref['small_rna_mirbase_species'], 'hsa')
+                self.assertIs(ref['small_rna_pirna'], False)
+
+    def test_species_and_rna_options_reach_workflow(self):
+        options = self.options().check_catalog(public_catalog(self.catalog))
+        for mode in ('on', 'off', 'auto', True, False):
+            self.ref['small_rna_pirna'] = mode
+            for indexes in ({}, {'synthetic': self.ref['bowtie2_index']}):
+                self.catalog['species_composition'] = dict(indexes=indexes, random_match_rate=0.003)
+                cfg, _ = job_config(options, self.catalog, self.root, 1)
+                self.assertEqual(cfg['species_composition']['random_match_rate'], 0.003)
+                self.assertEqual(cfg['references']['synthetic']['small_rna_pirna'], mode)
+        self.ref['small_rna_pirna'] = 'invalid'
+        with self.assertRaisesRegex(ValueError, 'small_rna_pirna'):
+            job_config(options, self.catalog, self.root, 1)
+        self.catalog['species_composition']['random_match_rate'] = 1.1
+        with self.assertRaisesRegex(ValueError, 'random_match_rate'):
+            job_config(options, self.catalog, self.root, 1)
+
     def test_screens_default_on_with_panels_and_respect_opt_out(self):
         public = public_catalog(self.catalog)
         public['references'][0].update(mycoplasma=True, spike_in=True)

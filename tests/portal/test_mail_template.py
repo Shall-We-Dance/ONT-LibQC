@@ -78,6 +78,9 @@ class MailTemplateTests(unittest.TestCase):
         self.assertIn(action, html)
         self.assertNotIn('\u2014', message['Subject'])
         for body in (plain, html):
+            self.assertNotIn('people you trust', body)
+            self.assertNotIn('This link is private', body)
+            self.assertNotIn('These links are private', body)
             for redundant in ('LIBRARY 01', 'YOUR LIBRARY', 'ANALYSIS COMPLETE'):
                 self.assertNotIn(redundant, body)
 
@@ -215,8 +218,8 @@ class MailTemplateTests(unittest.TestCase):
         self.assertEqual(message['To'], 'user@example.org')
         plain, html = self.bodies(message)
         self.assertIn(self.task_link(row), plain)
-        self.assertIn('private', plain.lower())
-        self.assertIn('private', html.lower())
+        for body in (plain, html):
+            self.assertIn('Jongmin Kim Lab', body)
         logos = [part for part in message.walk() if part.get_content_type() == 'image/png']
         self.assertEqual(len(logos), 1)
         self.assertEqual(logos[0]['Content-ID'], '<ontlibqc-logo>')

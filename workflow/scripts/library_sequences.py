@@ -69,3 +69,8 @@ def edit_distance(a,b,limit=None):
 
 
 P7_FORWARD = rc(P7)
+
+
+def is_adapter_dimer(row):
+    """One reading of the adapter table's dimer flag for every module that selects non-dimer units."""
+    return str(row.get('is_adapter_dimer', '0')).strip().lower() in ('1', 'true')

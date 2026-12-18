@@ -43,7 +43,7 @@
     document.body.append(section);
   }
 
-  // Split wide QC tables across groups of at most five scopes. Each group
+  // Split wide QC tables across groups of at most four scopes. Each group
   // repeats the metric label and reference, keeping every number readable.
   function printTables() {
     document.querySelectorAll('table.qc-metrics, table.species-counts').forEach(table => {

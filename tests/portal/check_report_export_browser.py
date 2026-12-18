@@ -22,6 +22,8 @@ from ont_portal.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'workflow/scripts'))
+from report_profiles import CSS as PROFILE_CSS, legend_item
+from report_palette import scope_color
 from report_refresh import refresh
 from report_spike_matrix import spike_matrix_html
 from report_sublibrary import render_sublibrary_composition
@@ -254,9 +256,38 @@ def check_report(browser, origin, sample, engine):
         context.close()
 
 
-def check_refreshed_layout(browser, original, refreshed, sample):
-    """Retained reports must keep export controls and print geometry after refresh."""
-    pages = [browser.new_page() for _ in range(2)]
+def check_profile_navigation(browser, root):
+    for width in (1400, 390):
+        # A fresh page prevents the previous viewport's hash and observer state
+        # from satisfying the next navigation check before the new scroll ends.
+        page = browser.new_page(viewport={'width': width, 'height': 900})
+        try:
+            page.goto((root/'samples/HL240.html').as_uri())
+            page.add_style_tag(content='html{scroll-behavior:auto}')
+            page.evaluate("""async () => {
+                await document.fonts.ready;
+                await Promise.all(Array.from(document.images, img => {
+                    img.loading = 'eager';
+                    return img.decode();
+                }));
+            }""")
+            page.locator('.report-nav a[href="#profiles"]').click()
+            page.wait_for_function("""() => {
+                const link = document.querySelector('.report-nav a[href="#profiles"][aria-current]');
+                if (!link) return false;
+                const line = getComputedStyle(link, '::before');
+                const top = document.getElementById('profiles').getBoundingClientRect().top;
+                return getComputedStyle(link).boxShadow === 'none' && line.height === '2px'
+                    && parseFloat(line.width) < link.clientWidth
+                    && top >= link.closest('nav').getBoundingClientRect().bottom && top <= 91;
+            }""", timeout=5000)
+        finally:
+            page.close()
+
+
+def check_refreshed_layout(browser, original, refreshed, repeated, sample):
+    """Preserve the published hero and controls. Reapplying the current styles must not move any panels."""
+    pages = [browser.new_page() for _ in range(3)]
     selectors = ['.report-hero', '.report-hero h1', '.hero-meta',
                  '.report-export-controls', '#report-export-content', '#report-export-pdf',
                  '.report-nav', '.scope-card', '.qc-metrics', '.metric-group',
@@ -266,7 +297,7 @@ def check_refreshed_layout(browser, original, refreshed, sample):
                   'background-color', 'border', 'width', 'height', 'max-width',
                   'overflow', 'break-inside', 'break-before', 'break-after']
     try:
-        for page, root in zip(pages, (original, refreshed)):
+        for page, root in zip(pages, (original, refreshed, repeated)):
             page.goto((root/'samples'/f'{sample}.html').as_uri())
             page.evaluate('document.fonts.ready')
         for media, width in [('screen',1440),('screen',900),('screen',390),('screen',320),('print',794)]:
@@ -284,7 +315,13 @@ def check_refreshed_layout(browser, original, refreshed, sample):
                                 box:[rect.x,rect.width,rect.height],
                                 top:node.closest('.report-hero') ? rect.y : null};
                     }))""", {'selectors':selectors,'properties':properties}))
-            differences=[(selectors[i],a,b) for i,(a,b) in enumerate(zip(*snapshots)) if a!=b]
+            previous, current, again = snapshots
+            for selector, before, after in zip(selectors, previous, current):
+                if selector.startswith(('.report-hero', '.hero-meta', '.report-export', '#report-export')):
+                    assert before == after, (sample, media, width, selector, 'Export header changed', before, after)
+                elif before:
+                    assert after, (sample, media, width, selector, 'Missing after refresh')
+            differences=[(selectors[i],a,b) for i,(a,b) in enumerate(zip(current, again)) if a!=b]
             assert not differences, (sample,media,width,'Refresh changed report layout',differences[:1])
             button=pages[1].locator('#report-export-pdf')
             if media=='print':
@@ -312,7 +349,10 @@ def check_composition_tables(browser):
     metrics = scoped_table_html(scopes, ['collision_oe', 'mycoplasma_status'], {})
     document = add_pdf_export("<html><head><style>" + REPORT_CSS + "</style></head><body>"
                               "<header class='report-hero'><h1>Sample</h1></header>"
-                              + render_species(data) + metrics + "</body></html>")
+                              + render_species(data) + metrics
+                              + "<div class='rna-evidence-block'><div class='rna-table'>"
+                              "<table><tr><th>Library</th><td>lib01</td></tr></table>"
+                              "</div></div></body></html>")
     page = browser.new_page(viewport={'width': 1250, 'height': 900})
     def check_bar_labels():
         segments = page.locator('.species-bar').first.locator('.species-segment')
@@ -320,9 +360,9 @@ def check_composition_tables(browser):
         assert all(label.is_visible() for label in segments.locator('b').all())
         assert segments.evaluate_all('''bars => bars.map(bar => [
             getComputedStyle(bar).backgroundColor, getComputedStyle(bar.querySelector("b")).color
-        ])''') == [['rgb(205, 32, 44)', 'rgb(255, 255, 255)'],
-                  ['rgb(0, 178, 169)', 'rgb(0, 0, 0)'],
-                  ['rgb(116, 118, 120)', 'rgb(255, 255, 255)']]
+        ])''') == [['rgb(180, 75, 67)', 'rgb(255, 255, 255)'],
+                  ['rgb(42, 110, 187)', 'rgb(255, 255, 255)'],
+                  ['rgb(197, 0, 132)', 'rgb(255, 255, 255)']]
 
     try:
         page.set_content(document)
@@ -341,6 +381,8 @@ def check_composition_tables(browser):
         page.emulate_media(media='print')
         page.set_viewport_size({'width': 703, 'height': 1000})
         check_bar_labels()
+        assert page.locator('.rna-table table').evaluate(
+            't => t.offsetWidth > 0 && t.scrollWidth <= t.parentNode.clientWidth + 1')
         for kind, count in [('species-counts', 2), ('qc-metrics', 2)]:
             copies = page.locator('.report-print-tables .' + kind)
             assert copies.count() == count
@@ -350,6 +392,27 @@ def check_composition_tables(browser):
         assert page.locator('.report-print-tables .metric-note').count() == 5
         page.evaluate('window.ONTReportExport.restore()')
         assert page.locator('.report-print-tables').count() == 0
+    finally:
+        page.close()
+
+
+def check_dense_legend(browser):
+    page = browser.new_page()
+    try:
+        ids = [f'lib{i:02d}' for i in range(1, 17)]
+        items = ''.join(legend_item(sid, sid, scope_color(sid)) for sid in ids)
+        page.set_content(f'<style>{REPORT_CSS}{PROFILE_CSS}</style><div class="comparison-size">'
+                         '<div class="profile-size-heading"><div>Full-library size profiles</div>'
+                         f'<ul class="profile-comparison-legend">{items}</ul></div>'
+                         '<div class="profile-size-chart many-traces"></div></div>')
+        for width in (375, 640, 960):
+            page.set_viewport_size({'width': width, 'height': 900})
+            assert page.locator('button').evaluate_all("""buttons => {
+                const boxes = buttons.map(b => b.getBoundingClientRect());
+                return boxes.length === 16 && boxes.every((a, i) => a.left >= 0 && a.right <= innerWidth &&
+                  boxes.slice(i + 1).every(b => a.right < b.left || b.right < a.left ||
+                                               a.bottom < b.top || b.bottom < a.top));
+            }"""), f'Overlapping or clipped library buttons at {width}px'
     finally:
         page.close()
 
@@ -440,6 +503,9 @@ with tempfile.TemporaryDirectory() as directory:
     examples=Path(directory)/'examples'
     shutil.copytree(ROOT/'example_report',examples)
     refresh(examples, apply=True)
+    repeated = Path(directory)/'repeated'
+    shutil.copytree(examples, repeated)
+    refresh(repeated, apply=True)
     settings = Settings(examples=examples, state=Path(directory) / 'state', public_url=origin,
                         allowed_hosts=['127.0.0.1'], secret='local-export-test-' * 4,
                         submission_key='', public_catalog={'references': []},
@@ -459,11 +525,13 @@ with tempfile.TemporaryDirectory() as directory:
                 options = {'executable_path': os.environ['ONT_WEBKIT_EXECUTABLE']} if engine == 'webkit' and os.environ.get('ONT_WEBKIT_EXECUTABLE') else {}
                 browser = getattr(playwright, engine).launch(**options)
                 try:
+                    check_profile_navigation(browser, examples)
+                    check_dense_legend(browser)
                     check_composition_tables(browser)
                     check_sublibrary_percentages(browser, engine)
                     check_spike_matrix_print(browser, engine)
                     for sample in ('HL120', 'HL240'):
-                        check_refreshed_layout(browser, ROOT/'example_report', examples, sample)
+                        check_refreshed_layout(browser, ROOT/'example_report', examples, repeated, sample)
                         results.append(check_report(browser, origin, sample, engine))
                 finally:
                     browser.close()

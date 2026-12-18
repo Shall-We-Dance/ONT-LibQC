@@ -116,6 +116,9 @@ def analyze(args):
 def plots(result,units_path,segments_path,output):
     import matplotlib;matplotlib.use('Agg')
     import matplotlib.pyplot as plt
+    from report_palette import SUBLIBRARY_COLORS
+    # The same typeface as the other report figures, wherever it is installed.
+    plt.rcParams['font.sans-serif']=['Arial','Helvetica','Liberation Sans','DejaVu Sans'];plt.rcParams['font.family']='sans-serif'
     import numpy as np
     from report_palette import scope_color
     with gzip.open(units_path,'rt') as f:rows=list(csv.DictReader(f,delimiter='\t'))
@@ -137,7 +140,7 @@ def plots(result,units_path,segments_path,output):
                     b['boxes'][0].set_gid(f'ligation-box-{i}')
         axs[1].set_xticks(range(6),['1','2','3','4','≥5','Unres.']);axs[1].set_ylabel('Adapter-bounded insert length (bp)');axs[1].set_xlabel('Inferred fragment count');axs[1].set_ylim(bottom=0)
         for ax in axs:ax.spines[['top','right']].set_visible(False)
-        fig.suptitle(f"{result['sample']} · {scope}: Micro-C ligation evidence",fontsize=16)
+        fig.suptitle('Micro-C ligation evidence',fontsize=14)
         fig.text(.5,.015,'Counts use all non-dimer reconstructed units. One block does not prove absence of ligation; unresolved units remain separate.',ha='center',fontsize=9);fig.tight_layout(rect=(0,.055,1,.94))
         for ext in ['svg','png','pdf']:fig.savefig(str(base)+f'.{scope}.{ext}',dpi=180,bbox_inches='tight')
         plt.close(fig)
@@ -150,9 +153,9 @@ def plots(result,units_path,segments_path,output):
     for i,row in enumerate(examples):
         length=int(row['insert_bp']);ax.plot([0,length],[i,i],color='#c5cbd0',lw=9,zorder=1)
         for j,s in enumerate(x for x in segs if x['unit_id']==row['unit_id']):
-            qs,qe=int(s['qstart']),int(s['qend']);ax.plot([qs,qe],[i,i],lw=10,color=plt.get_cmap('tab10')(j%10),zorder=2)
+            qs,qe=int(s['qstart']),int(s['qend']);ax.plot([qs,qe],[i,i],lw=10,color=SUBLIBRARY_COLORS[j%len(SUBLIBRARY_COLORS)],zorder=2)
             ax.text((qs+qe)/2,i+.2,s['chrom']+s['strand'],fontsize=8,ha='center')
-    ax.set_yticks(range(len(examples)),[r['category']+' · '+r['unit_id'] for r in examples],fontsize=8);ax.set_xlabel('Query position within one adapter-bounded unit (bp)');ax.set_title(result['sample']+': representative alignment block structures');ax.spines[['top','right']].set_visible(False);fig.tight_layout()
+    ax.set_yticks(range(len(examples)),[r['category']+' · '+r['unit_id'] for r in examples],fontsize=8);ax.set_xlabel('Query position within one adapter-bounded unit (bp)');ax.set_title('Representative alignment block structures',fontsize=13);ax.spines[['top','right']].set_visible(False);fig.tight_layout()
     for ext in ['svg','png','pdf']:fig.savefig(str(base)+f'.examples.{ext}',dpi=180,bbox_inches='tight')
     plt.close(fig)
 

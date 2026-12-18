@@ -39,6 +39,24 @@ class DeletionStatusTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
+    def test_extending_retention_preserves_links_and_names_until_deletion(self):
+        with self.store.connect(immediate=True) as c:
+            for name, table in [('report_links_cleanup', 'report_links'),
+                                ('sublibrary_names_expiry', 'sublibrary_names')]:
+                c.execute(f'DROP TRIGGER {name}')
+                c.execute(f"""CREATE TRIGGER {name} AFTER UPDATE OF expires ON jobs
+                              WHEN NEW.expires<=strftime('%s','now')
+                              BEGIN DELETE FROM {table} WHERE job_id=NEW.id; END""")
+            c.execute("INSERT INTO report_links VALUES ('hash', ?, 'report.zip', ?)",
+                      (JID, int(time.time()) + 86400))
+            c.execute("INSERT INTO sublibrary_names VALUES (?, 'sample', 1, '{}')", (JID,))
+        store = type(self.store)(self.settings.state)
+        for deadline, expected in [(time.time() + 180 * 86400, 1), (0, 0)]:
+            store.update(JID, expires=deadline)
+            with store.connect() as c:
+                for table in ('report_links', 'sublibrary_names'):
+                    self.assertEqual(c.execute(f'SELECT count(*) FROM {table}').fetchone()[0], expected)
+
     def test_manual_delete_marker_survives_cleanup_and_privacy_erasure(self):
         self.assertIsNone(self.get()['deletion_reason'])
         self.assertFalse(self.get()['deletion_requested'])
@@ -63,7 +81,7 @@ class DeletionStatusTests(unittest.TestCase):
         self.assertEqual(result['options'], {})
         self.assertIsNone(result['report_url'])
         self.assertIsNone(result['download_url'])
-        self.assertEqual(self.client.get('/api/catalog').json()['retention_days'], 30)
+        self.assertEqual(self.client.get('/api/catalog').json()['retention_days'], 180)
 
     def test_repeated_delete_cannot_relabel_natural_expiry(self):
         expired_at = time.time() - 1

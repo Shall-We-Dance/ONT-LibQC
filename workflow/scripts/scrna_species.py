@@ -8,7 +8,8 @@ from pathlib import Path
 from library_sequences import fastq_records
 from scrna_chemistry import scope_label
 from scrna_resources import digest
-from species_composition import AMBIG, NONE, RAW, TOTAL, align_hits, classify
+from species_composition import AMBIG, NONE, RAW, TOTAL, classify
+from species_screen import RANDOM_MATCH_RATE, screen
 
 
 def read_panel(path, assembly):
@@ -32,20 +33,18 @@ def read_panel(path, assembly):
     return reference, prefixes
 
 
-def make_queries(cdna, tagged, output):
-    names, scopes, seen = [], [], set()
-    with output.open('w') as handle:
-        for name, sequence, _ in fastq_records([cdna]):
-            if name in seen or name not in tagged:
-                raise ValueError('Species FASTQ and qualified unit IDs disagree')
-            seen.add(name)
-            scope = tagged[name]['scope_id']
-            scopes.append(scope_label(scope))
-            handle.write(f'>{len(names)}\n{sequence}\n')
-            names.append(name)
+def make_queries(cdna, tagged):
+    names, scopes, sequences, seen = [], [], [], set()
+    for name, sequence, _ in fastq_records([cdna]):
+        if name in seen or name not in tagged:
+            raise ValueError('Species FASTQ and qualified unit IDs disagree')
+        seen.add(name)
+        scopes.append(scope_label(tagged[name]['scope_id']))
+        sequences.append(sequence)
+        names.append(name)
     if seen != tagged.keys():
         raise ValueError('Species FASTQ is missing qualified cDNA units')
-    return names, scopes
+    return names, scopes, sequences
 
 
 def analyze(args, work, tagged):
@@ -58,22 +57,21 @@ def analyze(args, work, tagged):
     result.update(reference=reference, panel=list(indexes), panel_config_sha256=digest(panel))
     if not tagged:
         return dict(result, status='no_qualified_cdna')
-    fasta = work / 'species_queries.fa'
-    try:
-        names, scopes = make_queries(work / 'cdna.fq.gz', tagged, fasta)
-        hits = align_hits(fasta, len(names), indexes, args.bowtie2, args.threads)
-    finally:
-        fasta.unlink(missing_ok=True)
-    rows = classify(scopes, hits, indexes, reference)['rows']
+    names, scopes, sequences = make_queries(work / 'cdna.fq.gz', tagged)
+    # Optional "random_match_rate" in the panel JSON, as species_composition.random_match_rate elsewhere.
+    rate = json.loads(Path(panel).read_text()).get('random_match_rate', RANDOM_MATCH_RATE)
+    hits, notes, policy = screen(sequences, indexes, args.bowtie2, args.threads, work, rate=rate)
+    rows = classify(scopes, hits, indexes, reference, notes=notes, policy=policy)['rows']
     # The qualified FASTQ contains only recovered units. RAW is a synthetic
     # zero row from the whole-library classifier, with no matching cohort here.
-    result.update(rows=[r for r in rows if r['scope'] != RAW], status='complete',
+    result.update(rows=[r for r in rows if r['scope'] != RAW], status='complete', policy=policy,
                   mapper_version=subprocess.check_output([args.bowtie2, '--version'], text=True).splitlines()[0].split()[-1])
     with gzip.open(work / 'rna_families.tsv.gz', 'rt') as handle:
         families = {r['unit_id']: r['family'] for r in csv.DictReader(handle, delimiter='\t')}
     if families.keys() != tagged.keys():
         raise ValueError('RNA family and species screen inputs disagree')
     retained = [i for i, name in enumerate(names) if families[name] not in ('rRNA', 'mt-rRNA')]
-    row = classify([scopes[i] for i in retained], [hits[i] for i in retained], indexes, reference)['rows'][0]
+    row = classify([scopes[i] for i in retained], [hits[i] for i in retained], indexes, reference,
+                   notes=[notes[i] for i in retained])['rows'][0]
     result['non_rrna_row'] = dict(row, scope='After excluding identified rRNA')
     return result

@@ -6,9 +6,11 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
-from report_palette import scope_color
+from report_palette import WIDE_SCOPES as WIDE, scope_color
+from species_composition import NAMES as SPECIES_NAMES, REASON_COLORS, SPECIES_COLORS, UNRESOLVED_RAMP
+from species_screen import REASON_LABELS, REASONS
 
 
 def esc(value):
@@ -167,15 +169,48 @@ def render_source_evidence(data, metrics, prefix):
     return ''.join(parts)
 
 
-# Source evidence has precedence over alignment to a selected genome.
-SOURCE_COLORS = {'Target genome': '#3276b5', 'E. coli candidate': '#df8b36',
-                 'Other genome candidate': '#8b68aa', 'Uncertain / unassigned': '#a4afba'}
-FAMILIES = ('rRNA', 'mt-rRNA', 'mt-mRNA', 'tRNA', 'protein_coding', 'snoRNA', 'snRNA', 'lncRNA', 'other', 'unknown', 'ambiguous_family')
+# Evidence order: the competitive species screen, then the rRNA source panel, then alignment to
+# the selected genome. Units without a species call use the species-composition reasons and colours.
+SOURCE_COLORS = {'Target genome': SPECIES_COLORS['hg38'], 'E. coli candidate': SPECIES_COLORS['ecoli'],
+                 'Other genome candidate': '#8b68aa', 'Ambiguous species': UNRESOLVED_RAMP[0],
+                 **{REASON_LABELS[k]: REASON_COLORS[k] for k in REASONS},
+                 'Uncertain / unassigned': '#a4afba'}
+NO_CALL = {REASON_LABELS[k] for k in REASONS}
+# Bars that carry no species evidence (strand, splicing) use their own colour, not a legend colour.
+PLAIN_BAR = '#2a8f86'
+# The original order, with the small RNA families after snRNA.
+FAMILIES = ('rRNA', 'mt-rRNA', 'mt-mRNA', 'tRNA', 'protein_coding', 'snoRNA', 'snRNA', 'miRNA', 'piRNA', 'siRNA',
+            'repeat', 'lncRNA', 'other', 'unknown', 'ambiguous_family')
+# Shown only when observed, so ordinary RNA-seq reports keep their layout.
+OPTIONAL_FAMILIES = ('miRNA', 'piRNA', 'siRNA', 'repeat')
+FAMILY_LABELS = {'miRNA': 'miRNA', 'piRNA': 'piRNA candidate', 'siRNA': 'siRNA-like (repeat)', 'repeat': 'TE / repeat (other)',
+                 'protein_coding': 'Protein-coding', 'other': 'Other annotated RNA', 'unknown': 'Unclassified',
+                 'ambiguous_family': 'Ambiguous family'}
+
+
+def visible_families(*family_counts):
+    return [name for name in FAMILIES if name not in OPTIONAL_FAMILIES or any(c.get(name) for c in family_counts)]
 REGION_LABELS = {'CDS': 'CDS', 'five_prime_UTR': '5′ UTR', 'three_prime_UTR': '3′ UTR',
                  'other_exon': 'Other exon', 'intron': 'Intron', 'genic_unannotated': 'Other genic', 'intergenic': 'Intergenic'}
 
 
 def source_category(row, host):
+    call = row.get('species_call')
+    if call == 'expected':
+        return 'Target genome'
+    if call == 'other':
+        return 'E. coli candidate' if SPECIES_NAMES.get(row.get('species_name')) == 'E. coli' else 'Other genome candidate'
+    if call == 'ambiguous':
+        return 'Ambiguous species'
+    found = reference_evidence(row, host)
+    if call == 'none' and found == 'Uncertain / unassigned':
+        # No species call and no other evidence: say why the screen left the unit unresolved.
+        return REASON_LABELS.get(row.get('species_reason'), found)
+    return found
+
+
+def reference_evidence(row, host):
+    """Evidence that does not come from the species screen: the rRNA source panel, then a unique alignment."""
     if row.get('source_status') == 'assigned':
         taxa = {x.strip() for x in row.get('source_taxon', '').split(',') if x.strip()}
         if host and taxa == {host}:
@@ -199,46 +234,112 @@ def source_breakdown(rows, host):
     return families, regions
 
 
-def evidence_bars(counts, denominator, breakdown=None, labels=None):
+def source_colors(assembly=None):
+    """Evidence colours for one report: the target genome uses the colour its species has in Species composition."""
+    return {**SOURCE_COLORS, 'Target genome': SPECIES_COLORS.get(assembly, SOURCE_COLORS['Target genome'])}
+
+
+def evidence_bars(counts, denominator, breakdown=None, labels=None, palette=SOURCE_COLORS):
     """Zero categories remain visible; unavailable denominators never become 0%."""
     parts = ['<div class="rna-bars">']
+    order = list(palette)
     for key, value in counts.items():
         value = value or 0
-        pieces = (breakdown or {}).get(key) or {'Target genome': value}
-        segments = ''.join('<span style="width:' + str(100 * n / denominator if denominator else 0) + '%;background:' + SOURCE_COLORS[origin] + '" title="' + esc(origin + ': ' + number(n)) + '"></span>' for origin, n in pieces.items())
-        parts.append('<div class="rna-bar-row"><span>' + esc((labels or {}).get(key, key)) + '</span><div class="rna-bar-track">' + segments + '</div><span class="rna-bar-value">' + percent(value / denominator if denominator else None) + ' <small>(' + number(value) + ')</small></span></div>')
+        name = (labels or {}).get(key, key)
+        pieces = (breakdown or {}).get(key) if breakdown is not None else None
+        if pieces:
+            pieces = [(palette[origin], origin, n) for origin, n in sorted(pieces.items(), key=lambda item: order.index(item[0]))]
+        else:
+            pieces = [(PLAIN_BAR, name, value)]
+        segments = ''.join('<span style="width:' + str(100 * n / denominator if denominator else 0) + '%;background:' + color + '" title="' + esc(origin + ': ' + number(n)) + '"></span>' for color, origin, n in pieces)
+        parts.append('<div class="rna-bar-row"><span>' + esc(name) + '</span><div class="rna-bar-track">' + segments + '</div><span class="rna-bar-value">' + percent(value / denominator if denominator else None) + ' <small>(' + number(value) + ')</small></span></div>')
     return ''.join(parts) + '</div>'
 
 
-def core_figures(metrics, rows, prefix, label):
+def family_region_figures(metrics, rows, assembly=None):
+    """Family and region bars of one library, coloured by the evidence for each unit."""
+    palette = source_colors(assembly)
     host = ((metrics.get('source_evidence') or {}).get('reference_comparison') or {}).get('host_reference_taxon')
     family, regions = source_breakdown(rows, host)
     # Legacy reports without unit records retain counts but cannot infer source colors.
     if not rows:
         family = {k: {'Uncertain / unassigned': v} for k, v in metrics['family_counts'].items()}
         regions = {k: {'Uncertain / unassigned': v} for k, v in metrics['region_bases'].items()}
-    legend = '<div class="rna-source-legend">' + ''.join('<span><i style="background:' + color + '"></i>' + esc(name) + '</span>' for name, color in SOURCE_COLORS.items()) + '</div>'
-    parts = ['<div class="rna-core"><h4>RNA family</h4>', legend,
-        evidence_bars({k: metrics['family_counts'].get(k, 0) for k in FAMILIES}, metrics['units'], family),
-        '<p class="muted">All recovered non-dimer units. Colors indicate reference evidence, not confirmed species identity. Zero means no observed assignment.</p>',
-        '<h4>RNA regions</h4>', evidence_bars(metrics['region_bases'], metrics['region_denominator_bases'], regions, REGION_LABELS),
-        '<p class="muted">' + number(metrics['region_denominator_bases']) + ' matched bases on the selected genome; skipped introns and deletions excluded. Exonic bases are split into CDS, UTRs and other exon.</p>',
+    present = {origin for pieces in (*family.values(), *regions.values()) for origin, n in pieces.items() if n}
+    keys = [name for name in SOURCE_COLORS if name in present] or ['Target genome']
+    item = lambda name: '<span><i style="background:' + palette[name] + '"></i>' + esc(name) + '</span>'
+    legend = ('<div class="rna-source-legend">' + ''.join(item(k) for k in keys if k not in NO_CALL)
+              + ('</div><div class="rna-source-legend rna-reasons"><span class="rna-source-group">No confident match</span>' if NO_CALL & set(keys) else '')
+              + ''.join(item(k) for k in keys if k in NO_CALL) + '</div>')
+    screened = any(row.get('species_call') for row in rows)
+    evidence_note = ('Colors show the competitive species screen call of each unit, as in Species composition; '
+                     'units without a call are split by reason.' if screened else
+                     'Colors indicate reference evidence, not confirmed species identity.')
+    return ''.join(['<h4>RNA family</h4>', legend,
+        evidence_bars({k: metrics['family_counts'].get(k, 0) for k in visible_families(metrics['family_counts'])}, metrics['units'], family, FAMILY_LABELS, palette),
+        '<p class="muted">All recovered non-dimer units. ' + evidence_note + ' Zero means no observed assignment.</p>',
+        '<h4>RNA regions</h4>', evidence_bars(metrics['region_bases'], metrics['region_denominator_bases'], regions, REGION_LABELS, palette),
+        '<p class="muted">' + number(metrics['region_denominator_bases']) + ' matched bases on the selected genome; skipped introns and deletions excluded. Exonic bases are split into CDS, UTRs and other exon.</p>'])
+
+
+def gene_level_figures(metrics, prefix, label, small_rna=False):
+    """Strand, end coverage, metaplot and splicing. These need unique spliced alignments of longer inserts."""
+    if small_rna:
+        return ('<h4>Transcript metaplot</h4>' + metaplot_figure(metrics, prefix, label)
+                + '<p class="muted">Only inserts mapped to annotated transcripts contribute to this profile.</p>')
+    parts = [
         '<h4>Strand orientation</h4>', evidence_bars(metrics['strand_counts'], metrics['units'], labels={'sense':'Sense', 'antisense':'Antisense', 'unknown':'Unknown', 'annotation_conflict':'Annotation conflict'}),
         '<p class="muted">Physical P5→P7 direction relative to annotated RNA. Sense among ' + number(metrics['strand_informative_units']) + ' informative units: <strong>' + percent(metrics['physical_sense_fraction']) + '</strong>.</p>',
         '<h4>5′ / 3′ coverage</h4>']
     bias = metrics['profiles']['bias']
     fraction = bias.get('median_five_prime_fraction')
     if fraction is None:
-        parts.append('<p class="rna-empty">Insufficient end coverage: ' + number(bias.get('eligible_terminal_supported_genes', bias.get('eligible_genes_with_both_ends', 0))) + ' supported genes; ' + number(bias['minimum_genes']) + ' required.</p>')
+        supported = bias.get('eligible_terminal_supported_genes', bias.get('eligible_genes_with_both_ends', 0))
+        parts.append('<p class="rna-empty">Insufficient end coverage: ' + number(supported) + ' supported gene' + ('' if supported == 1 else 's') + '; ' + number(bias['minimum_genes']) + ' required.</p>')
     else:
         parts.append('<div class="rna-end-bar"><span style="width:' + str(100*fraction) + '%"></span></div><p>5′ <strong>' + percent(fraction) + '</strong> · 3′ <strong>' + percent(1-fraction) + '</strong></p>')
     parts.append('<p class="muted">Median per-gene share of coverage in the first / last 20% of transcript exons; does not identify library chemistry.</p>')
-    target = esc(prefix + '/' + metrics['plots']['profiles'])
-    parts.append('<h4>Transcript metaplot</h4><figure class="plot-card"><a href="' + target + '"><img loading="lazy" src="' + target + '" alt="' + esc(label) + ': transcript metaplot"></a></figure>')
+    parts.append('<h4>Transcript metaplot</h4>' + metaplot_figure(metrics, prefix, label))
     parts.append('<h4>Splice evidence</h4><p class="muted">' + number(metrics['splice_denominator_units']) + ' unique MAPQ-pass units</p>')
     parts.append(evidence_bars({'Spliced':metrics['spliced_units'], 'No splice observed':metrics['splice_denominator_units']-metrics['spliced_units']}, metrics['splice_denominator_units']))
     parts.append('<p class="muted">Junction observations</p>' + evidence_bars({'Annotated':metrics['annotated_junction_observations'], 'Not in annotation':metrics['junction_observations']-metrics['annotated_junction_observations']}, metrics['junction_observations']))
-    return ''.join(parts) + '</div>'
+    return ''.join(parts)
+
+
+def metaplot_genes(metrics):
+    """Genes behind the transcript metaplot: the best-supported of the three transcript regions. None if not recorded."""
+    profiles = metrics.get('profiles') or {}
+    counts = [profiles[k]['covered_genes'] for k in ('five_prime_UTR', 'CDS', 'three_prime_UTR')
+              if isinstance(profiles.get(k), dict) and profiles[k].get('covered_genes') is not None]
+    return max(counts) if counts else None
+
+
+def metaplot_too_sparse(metrics):
+    """True when the recorded gene support is below the minimum for a stable curve."""
+    genes = metaplot_genes(metrics)
+    minimum = ((metrics.get('profiles') or {}).get('bias') or {}).get('minimum_genes', 20)
+    return genes is not None and genes < minimum
+
+
+def coverage_note(metrics):
+    if not metaplot_too_sparse(metrics):
+        return ''
+    return f'<small class="rna-low-support" title="At most {number(metaplot_genes(metrics))} genes have nonzero coverage in any one region.">Low coverage</small>'
+
+
+def metaplot_figure(metrics, prefix, label):
+    plot = (metrics.get('plots') or {}).get('profiles')
+    if not plot or metaplot_genes(metrics) == 0:
+        return '<p class="rna-empty">No transcript coverage available.</p>'
+    target = esc(prefix + '/' + quote(plot, safe=''))
+    return ('<figure class="plot-card"><a href="' + target + '" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="'
+            + target + '" alt="' + esc(label) + ': transcript metaplot"></a></figure>' + coverage_note(metrics))
+
+
+def core_figures(metrics, rows, prefix, label, small_rna=False, between='', assembly=None):
+    """One library: family and regions, transcript evidence, then optional small RNA detail."""
+    return ('<div class="rna-core">' + family_region_figures(metrics, rows, assembly)
+            + gene_level_figures(metrics, prefix, label, small_rna) + between + '</div>')
 
 
 def render_motifs(motif):
@@ -264,28 +365,69 @@ def render_motifs(motif):
     return ''.join(parts)
 
 
-def rna_family_comparison(scopes, sublibraries, labels, colors):
-    parts = ['<section class="rna-composition-card plot-card"><h3>RNA family distribution</h3>']
-    # Keep every column readable in the PDF, even for large multiplexes.
-    for start in range(0, len(sublibraries), 4):
-        group = sublibraries[start:start + 4]
-        parts.append('<div class="rna-comparison-scroll" tabindex="0"><table><thead><tr><th scope="col">Category</th>')
-        for scope in group:
-            parts.append(f'<th scope="col"><i class="rna-key" style="background:{colors[scope]}"></i>{esc(labels[scope])}</th>')
-        parts.append('</tr></thead><tbody>')
-        for name in FAMILIES:
-            parts.append('<tr><th scope="row">' + esc(name) + '</th>')
-            for scope in group:
-                metrics = scopes.get(scope, {})
-                total = metrics.get('units')
-                count = metrics.get('family_counts', {}).get(name, 0)
-                rate = count / total if total else None
-                bar = '' if rate is None else f'<i style="width:{rate:.6%};background:{colors[scope]}"></i>'
-                value = '—' if rate is None else percent(rate)
-                parts.append(f'<td title="{number(count)} / {number(total)}">{value}<span class="rna-comparison-track">{bar}</span></td>')
+def comparison_table(title, rows, scopes, sublibraries, labels, colors, cell, note):
+    """Shares by category and library. ``cell(metrics, key)`` returns (count, total).
+
+    Up to ``WIDE`` libraries: categories are rows and each cell has a small bar.
+    More: each library is a row and cells are shaded by share, so one table holds any number of libraries.
+    """
+    def value(scope, key):
+        count, total = cell(scopes.get(scope, {}), key)
+        return count, total, (count / total if total else None)
+
+    parts = ['<section class="rna-composition-card plot-card"><h3>' + esc(title) + '</h3>'
+             '<div class="rna-comparison-scroll" tabindex="0">']
+    if len(sublibraries) > WIDE:
+        parts.append('<table class="rna-heat"><thead><tr><th scope="col">Library</th>'
+                     + ''.join('<th scope="col">' + esc(label) + '</th>' for _, label in rows) + '</tr></thead><tbody>')
+        # The whole sample closes the table, for reference against each library.
+        for scope in [*sublibraries, *(['total'] if 'total' in scopes else [])]:
+            if scope == 'total':
+                parts.append('<tr class="rna-heat-total"><th scope="row">Total library</th>')
+            else:
+                parts.append(f'<tr><th scope="row"><i class="rna-key" style="background:{colors[scope]}"></i>{esc(labels[scope])}</th>')
+            for key, _ in rows:
+                count, total, share = value(scope, key)
+                shade = '' if not share else f' style="--share:{share:.4f}"'
+                parts.append(f'<td{shade} title="{number(count)} / {number(total)}">{"—" if share is None else percent(share)}</td>')
             parts.append('</tr>')
-        parts.append('</tbody></table></div>')
-    return ''.join(parts) + '<p class="muted">Share of recovered units.</p></section>'
+        note += ' Darker cells are larger shares.'
+    else:
+        parts.append('<table><thead><tr><th scope="col">Category</th>'
+                     + ''.join(f'<th scope="col"><i class="rna-key" style="background:{colors[scope]}"></i>{esc(labels[scope])}</th>'
+                               for scope in sublibraries) + '</tr></thead><tbody>')
+        for key, label in rows:
+            parts.append('<tr><th scope="row">' + esc(label) + '</th>')
+            for scope in sublibraries:
+                count, total, share = value(scope, key)
+                bar = '' if share is None else f'<i style="width:{share:.6%};background:{colors[scope]}"></i>'
+                parts.append(f'<td title="{number(count)} / {number(total)}">{"—" if share is None else percent(share)}'
+                             f'<span class="rna-comparison-track">{bar}</span></td>')
+            parts.append('</tr>')
+    return ''.join(parts) + '</tbody></table></div><p class="muted">' + note + '</p></section>'
+
+
+def rna_family_comparison(scopes, sublibraries, labels, colors):
+    families = visible_families(*(scopes.get(scope, {}).get('family_counts', {}) for scope in sublibraries))
+    return comparison_table('RNA family distribution', [(name, FAMILY_LABELS.get(name, name)) for name in families],
+                            scopes, sublibraries, labels, colors,
+                            lambda metrics, key: (metrics.get('family_counts', {}).get(key, 0), metrics.get('units')),
+                            'Share of recovered units.')
+
+
+def rna_region_table(scopes, sublibraries, labels, colors):
+    if sublibraries and not any(scopes[s].get("region_denominator_bases") for s in sublibraries):
+        return '<p class="rna-empty muted">RNA region distribution is unavailable because no sublibrary has matched bases for this comparison.</p>'
+    return comparison_table('RNA region distribution', list(REGION_LABELS.items()), scopes, sublibraries, labels, colors,
+                            lambda metrics, key: ((metrics.get('region_bases') or {}).get(key, 0),
+                                                  metrics.get('region_denominator_bases')),
+                            'Share of matched bases within each library.')
+
+
+def small_rna_library(summary, scope):
+    """True when small RNA QC ran and most of this scope's units are 18-35 nt, the routing rule of small_rna.should_screen."""
+    record = ((summary.get('small_rna') or {}).get('scopes') or {}).get(scope)
+    return bool(record and record.get('units') and 2 * record.get('screened', 0) >= record['units'])
 
 
 def rna_scope_card(scope, label, count, color, content):
@@ -300,6 +442,69 @@ def rna_scope_card(scope, label, count, color, content):
     return (f'<details {attrs} id="rna-scope-{scope_id}"><summary>{marker}{esc(label)}'
             f'<small>{count:,} recovered units</small></summary><section class="profile-scope rna-scope">'
             + content + '</section></details>')
+
+
+def scope_layout(data, scope_labels=None):
+    """Sublibrary ids in report order, with their labels and colours. Empty for a single library."""
+    scope_labels = scope_labels or {}
+    scopes = data['scopes']
+    order = list(dict.fromkeys([*scope_labels, *scopes]))
+    colors = {scope: scope_color(scope) for scope in order if scope != 'total'}
+    sublibraries = [scope for scope in colors if scope in scopes]
+    labels = {scope: scope_labels.get(scope) or scope for scope in sublibraries}
+    return sublibraries, labels, colors
+
+
+def transcript_panels(scopes, sublibraries, labels, colors, prefix, summary):
+    """Show measured profiles, flag sparse coverage and omit empty tracks."""
+    figures, skipped = [], []
+    for scope in sublibraries:
+        metrics = scopes.get(scope, {})
+        plot = (metrics.get('plots') or {}).get('profiles')
+        if not plot or metaplot_genes(metrics) == 0:
+            skipped.append(labels[scope])
+            continue
+        label = esc(labels[scope])
+        url = esc(prefix + '/' + quote(plot, safe=''))
+        figures.append(f'<figure><figcaption><i style="background:{colors[scope]}"></i>{label}{coverage_note(metrics)}</figcaption>'
+                       f'<a href="{url}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="{url}" '
+                       f'alt="{label} transcript coverage"></a></figure>')
+    if not figures:
+        return '<p class="muted">No transcript coverage available for metaplots.</p>'
+    notes = 'Each panel uses its own y axis.'
+    if any(small_rna_library(summary, scope) for scope in sublibraries):
+        notes += ' Only inserts mapped to annotated transcripts contribute to these profiles.'
+    if skipped:
+        notes += ' No profile for ' + esc(', '.join(skipped)) + '.'
+    body = '<div>' + ''.join(figures) + '</div><p class="muted">' + notes + '</p>'
+    if len(figures) > WIDE:
+        return ('<details class="rna-profile-panels plot-card"><summary>Transcript metaplots<small>'
+                + number(len(figures)) + ' libraries</small></summary>' + body + '</details>')
+    return '<section class="rna-profile-panels plot-card"><h3>Transcript metaplots</h3>' + body + '</section>'
+
+
+def small_rna_block(data, labels, colors, prefix):
+    """The small RNA breakdown of the family distribution."""
+    small = data.get('small_rna')
+    if not small:
+        return ''
+    from small_rna_report import render
+    return render(small, labels, prefix, colors)
+
+
+def rna_overview_html(data, prefix, scope_labels=None, include_small=True):
+    """Lead with family and region composition."""
+    sublibraries, labels, colors = scope_layout(data, scope_labels)
+    scopes = data['scopes']
+    parts = ['<div class="rna-overview"><style>' + Path(__file__).with_name('rna_comparison.css').read_text() + '</style>']
+    if sublibraries:
+        wide = ' rna-distributions-wide' if len(sublibraries) > WIDE else ''
+        parts += [f'<div class="rna-distributions{wide}">', rna_family_comparison(scopes, sublibraries, labels, colors),
+                  rna_region_table(scopes, sublibraries, labels, colors), '</div>']
+        parts.append(transcript_panels(scopes, sublibraries, labels, colors, prefix, data))
+    if include_small:
+        parts.append(small_rna_block(data, labels, colors, prefix))
+    return ''.join(parts) + '</div>'
 
 
 def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
@@ -327,10 +532,12 @@ def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
         return scope_labels.get(scope) or ('Whole sample' if scope == 'total' else 'Sublibrary ' + scope)
 
     scopes = data['scopes']
-    order = list(dict.fromkeys([*scope_labels, *scopes]))
-    colors = {scope: scope_color(scope) for scope in order if scope != 'total'}
-    sublibraries = [scope for scope in colors if scope in scopes]
-    labels = {scope: scope_labels.get(scope) or scope for scope in sublibraries}
+    sublibraries, labels, colors = scope_layout(data, scope_labels)
+    small = data.get('small_rna') or {}
+    # With sublibraries the comparison leads the section. A single library shows its families in its own card,
+    # and its small RNA breakdown after transcript evidence.
+    parts.append(rna_overview_html(data, prefix, scope_labels, include_small=bool(sublibraries)))
+    cards = []
     for scope in [*sublibraries, 'total']:
         metrics = scopes[scope]
         label = labels.get(scope) or scope_label(scope)
@@ -380,7 +587,12 @@ def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
         if comparison.get('status') in {'available', 'no_assigned_source_evidence'}:
             rows.insert(3, ('Non-host-only RNA-panel candidates', number(comparison.get('non_host_only_candidate_units')) + ' / ' + number(comparison.get('denominator_units')), percent(comparison.get('non_host_only_fraction_of_all_units')) + '; candidate reference evidence, not a contamination or mismatch diagnosis'))
         selected_rows = unit_rows if scope == 'total' else [row for row in unit_rows if row['scope_id'] == scope]
-        scope_parts.append(core_figures(metrics, selected_rows, prefix, label))
+        if sublibraries:
+            from small_rna_report import scope_details
+            between = scope_details(small, scope) if small and scope != 'total' else ''
+        else:
+            between = small_rna_block(data, labels, colors, prefix)
+        scope_parts.append(core_figures(metrics, selected_rows, prefix, label, small_rna_library(data, scope), between, data.get('assembly')))
         motif = metrics['motifs']
         if data['assay'] == 'clip':
             scope_parts.append(render_motifs(motif))
@@ -399,18 +611,15 @@ def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
             scope_parts.append('<details><summary>Ambiguous RNA families</summary>' + table(('Candidate family set', 'Units'), sorted(metrics['ambiguous_family_sets'].items(), key=lambda item: -item[1])) + '</details>')
         content = ''.join(scope_parts)
         if sublibraries:
-            parts.append(rna_scope_card(scope, label, metrics['units'], colors.get(scope), content))
+            cards.append(rna_scope_card(scope, label, metrics['units'], colors.get(scope), content))
         else:
             parts.append('<section class="profile-scope rna-scope rna-primary" id="rna-scope-total">'
                          '<header class="rna-scope-heading"><h3>' + esc(label) + '</h3></header>' + content + '</section>')
-    parts.append('<details class="metric-group"><summary>Methods, limitations and source data</summary><ul>' + ''.join('<li>' + esc(text) + '</li>' for text in data['limitations']) + '</ul>')
-    model_sources = []
-    for index, url in enumerate(((data.get('preparation') or {}).get('auto_grip') or {}).get('sources', []), 1):
-        if isinstance(url, str) and urlsplit(url).scheme in {'https', 'http'} and urlsplit(url).netloc:
-            model_sources.append('<a href="' + esc(url) + '" target="_blank" rel="noopener">Protocol source ' + str(index) + '</a>')
-    if model_sources:
-        parts.append('<p>Structure-model references: ' + ' · '.join(model_sources) + '</p>')
-    parts.append('<p>Annotation SHA-256: <code>' + esc(annotation['sha256']) + '</code>. Assembly: ' + esc(data.get('assembly') or 'unspecified') + '.</p><p>')
-    parts.append(' · '.join('<a href="' + esc(prefix + '/' + file) + '">' + esc(file) + '</a>' for file in data['files'] if not file.endswith('.svg')))
-    parts.append('</p></details></section>')
+    if len(cards) > WIDE + 1:
+        # Many libraries: one fold holds their cards; the whole-sample card stays in view.
+        parts.append('<details class="scope-group"><summary>Sublibrary details<small>' + number(len(cards) - 1)
+                     + ' libraries · family, regions and counts for each</small></summary>' + ''.join(cards[:-1]) + '</details>' + cards[-1])
+    else:
+        parts.extend(cards)
+    parts.append('</section>')
     return ''.join(parts)

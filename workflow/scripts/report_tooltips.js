@@ -28,3 +28,38 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
   window.addEventListener('scroll', hide, true); window.addEventListener('resize', hide);
 })();
+
+(() => {
+  // Mark the section being read in the navigation bar.
+  const nav = document.querySelector('.report-nav');
+  if (!nav || !('IntersectionObserver' in window)) return;
+  const links = new Map();
+  for (const link of nav.querySelectorAll('a[href^="#"]')) {
+    const target = document.getElementById(link.getAttribute('href').slice(1));
+    if (target) links.set(target, link);
+  }
+  if (!links.size) return;
+  const visible = new Set();
+  let current = null;
+  function mark() {
+    // The section nearest the top of the window among those on screen.
+    let best = null;
+    for (const section of visible) {
+      if (!best || section.getBoundingClientRect().top < best.getBoundingClientRect().top) best = section;
+    }
+    const link = best ? links.get(best) : null;
+    if (link === current) return;
+    if (current) current.removeAttribute('aria-current');
+    current = link;
+    if (!link) return;
+    link.setAttribute('aria-current', 'true');
+    if (nav.scrollWidth > nav.clientWidth) {
+      nav.scrollTo({left: link.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + link.offsetWidth / 2, behavior: 'auto'});
+    }
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.isIntersecting ? visible.add(entry.target) : visible.delete(entry.target);
+    mark();
+  }, {rootMargin: '-90px 0px 0px 0px'});
+  for (const section of links.keys()) observer.observe(section);
+})();

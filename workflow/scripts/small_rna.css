@@ -1,0 +1,85 @@
+/* Small RNA composition: one sample-wide block under the RNA family distribution, and a folded block in each library card. */
+.small-rna{margin:16px 0}
+.small-rna.rna-subsection{border:1px solid #d6e0ea;border-radius:12px;padding:0 16px;background:white}
+.small-rna.rna-subsection[open]{padding-bottom:6px}
+.small-rna>summary{cursor:pointer;padding:13px 0;font-weight:650;color:#285e9e;font-size:1rem}
+.small-rna.sr-scope>summary{font-size:.95rem;padding:10px 0}
+.small-rna summary small{margin-left:10px;font-weight:400;font-size:12px;color:#5b6d82}
+.small-rna .sr-cards,.small-rna .sr-grid{display:grid;gap:12px;margin:4px 0 16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.small-rna .sr-cards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.small-rna .sr-cards>div,.small-rna article{padding:14px 16px;border:1px solid #dae4ef;border-radius:10px;min-width:0;break-inside:avoid;background:#fff}
+.small-rna .sr-cards>div{background:#f5f8fc;color:#52677e;font-size:13px;font-variant-numeric:tabular-nums}
+.small-rna .sr-cards span{display:block;margin-bottom:4px;font-weight:600}
+.small-rna .sr-cards strong{color:#193750;display:block;font-size:1.6rem;line-height:1.35;margin-bottom:3px}
+.small-rna h4{margin:0;font-size:1rem;color:#23415e}
+.small-rna>h4{margin:14px 0 6px}
+.small-rna article p,.small-rna .sr-key{margin:5px 0 8px;font-size:12px;color:#52677e}
+.small-rna svg{display:block;width:100%;height:auto;font:12px Arial,sans-serif;fill:#41566e}
+.small-rna .sr-key{display:flex;flex-wrap:wrap;gap:5px 14px}
+.small-rna .sr-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.small-rna .sr-wide{grid-column:1/-1}
+/* A chart alone on its row keeps a readable size instead of stretching across the page. */
+.small-rna .sr-grid:has(>.sr-wide)>article:not(.sr-wide):last-child:nth-child(even){grid-column:1/-1}
+.small-rna .sr-grid:has(>.sr-wide)>article:not(.sr-wide):last-child:nth-child(even) svg{max-width:640px}
+.small-rna .sr-key i.sr-dash{width:16px;height:0;border-top:2px dashed #34414f;border-radius:0;vertical-align:middle}
+/* One bar per library on a shared axis. */
+.small-rna .sr-bars{display:grid;gap:7px;margin:10px 0 12px}
+.small-rna .sr-bar-row{display:grid;grid-template-columns:minmax(90px,190px) minmax(0,1fr) 78px 86px;gap:12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.small-rna .sr-bar-head{font-size:12px;font-weight:600;color:#52677e}
+.small-rna .sr-bar-head span:nth-child(n+3),.small-rna .sr-bar-n{text-align:right}
+.small-rna .sr-bar-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#23415e}
+.small-rna .sr-bar-name i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px}
+.small-rna .sr-bar-name i.sr-nochip{background:#b6c1cc}
+.small-rna .sr-total{border-top:1px solid #dae4ef;padding-top:8px;font-weight:650}
+.small-rna .sr-bar-track{display:flex;height:22px;border-radius:5px;overflow:hidden;background:#edf2f7}
+.small-rna .sr-bar-track span{container:sr-part / inline-size;display:grid;place-items:center;height:100%;overflow:hidden;box-shadow:inset -1px 0 0 #fff;print-color-adjust:exact}
+.small-rna .sr-bar-track b{display:none;font:600 12px/1 system-ui}
+@container sr-part (min-width:50px){.small-rna .sr-bar-track b{display:block}}
+.small-rna .sr-bar-track span:last-child{box-shadow:none}
+.small-rna .sr-bar-n{color:#41566e}
+.small-rna article table{width:100%;min-width:0;font-size:13px;table-layout:auto}
+.small-rna article :is(td,th){padding:6px 8px;text-align:right;white-space:normal;font-variant-numeric:tabular-nums}
+.small-rna article th:first-child{text-align:left;overflow-wrap:anywhere}
+.small-rna article td:last-child{width:25%}
+.small-rna .sr-track{height:4px;background:#edf2f7;margin-top:2px}
+.small-rna .sr-track i{display:block;background:#f47230;height:100%}
+.small-rna .sr-track.sr-mir i{background:#1b64be}
+.small-rna .sr-detail{border-top:1px solid #dae4ef;padding:2px 0}
+.small-rna .sr-detail>summary{cursor:pointer;padding:9px 0;color:#2a6cbd;font-weight:600;font-size:14px}
+/* Data tables here have no reference column, so the last column is not muted. Short tables fit a phone. */
+.small-rna .rna-table td:last-child{color:inherit}
+.small-rna .rna-table table{min-width:0}
+.small-rna .rna-table th{white-space:normal}
+.small-rna .rna-table :is(th,td):first-child{min-width:0}
+.small-rna .sr-compare .rna-table table{min-width:620px}
+.small-rna .sr-compare .rna-table th{white-space:nowrap}
+@media screen and (max-width:900px){
+  .small-rna .sr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .small-rna .sr-grid{grid-template-columns:1fr}
+  .small-rna .sr-cards>div:last-child:nth-child(odd){grid-column:1/-1}
+  /* The bar gets its own line under the library name, so it stays wide enough to read. */
+  .small-rna .sr-bar-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+  .small-rna .sr-bar-row>.sr-bar-track{grid-column:1/-1;grid-row:2}
+  .small-rna .sr-bar-row>:nth-child(4),.small-rna .sr-bar-head>:nth-child(2){display:none}
+  .small-rna .sr-bars{gap:10px}
+  .small-rna summary small{display:block;margin:3px 0 0}
+}
+@media print{
+  .small-rna{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .small-rna .sr-cards>div,.small-rna article{padding:5px}
+  .small-rna article :is(td,th),.small-rna .sr-key,.small-rna article p,.small-rna .sr-cards>div{font-size:8pt;padding:2px}
+  .small-rna .sr-cards strong{font-size:11pt}
+  .small-rna table,.small-rna .sr-compare .rna-table table{table-layout:auto;min-width:0}
+  .small-rna :is(th,td){overflow-wrap:normal;word-break:normal}
+  .small-rna .sr-compare .rna-table th{white-space:normal}
+  .small-rna .note{break-inside:avoid;page-break-inside:avoid}
+}
+/* A library's own detail has three panels; on a wide page they share one row. */
+@media screen and (min-width:1100px){.small-rna.sr-scope .sr-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.small-rna .sr-more{border-top:1px solid #dae4ef;margin:0}
+.small-rna .sr-more>summary{padding:10px 0;color:#285e9e;font-weight:600;font-size:14px}
+.small-rna .sr-more>.sr-detail{margin:0 0 0 12px;padding:0}
+.small-rna .sr-more>.sr-detail>summary{font-size:13px;padding:7px 0;font-weight:500}
+.small-rna .sr-length-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.small-rna .sr-length-head select{max-width:100%;padding:4px 8px;background:white;color:#285e9e;border:1px solid #cad9ed;border-radius:5px;font:inherit;font-size:13px}

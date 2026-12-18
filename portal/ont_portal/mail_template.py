@@ -36,7 +36,6 @@ def build_message(config,smtp,row,secret,rows=None):
     overview=' · '.join(f'{count} '+{'succeeded':'ready','failed':'failed','cancelled':'cancelled','expired':'expired','deleted':'deleted'}[status] for status,count in counts.items() if count)
     summary=f'{len(items)} '+('library' if len(items)==1 else 'libraries')+' · '+overview
     details=[];cards=[];single_expiry=''
-    privacy='These links are private. Share them only with people you trust.' if multiple else 'This link is private. Share it only with people you trust.'
     mono="'SFMono-Regular',Consolas,'Liberation Mono',monospace"
     for item in items:
         opts=json.loads(item['options'] or '{}')
@@ -70,7 +69,7 @@ def build_message(config,smtp,row,secret,rows=None):
 </td></tr>''')
         else:
             cards.append(f'''<tr><td style="padding:18px;border:1px solid #dce5f0;border-radius:8px;background-color:#f5f8fc;">{item_details}</td></tr>''')
-    text=f'{title}\n\n'+(summary+'\n\n' if multiple else '')+f'{action}:\n{link}\n\n'+'\n\n'.join(details)+'\n\n'+privacy+'\n\nONT-LibQC\nJongmin Kim Lab\n'
+    text=f'{title}\n\n'+(summary+'\n\n' if multiple else '')+f'{action}:\n{link}\n\n'+'\n\n'.join(details)+'\n\nONT-LibQC\nJongmin Kim Lab\n'
     href=escape(link,quote=True)
     action_html=f'''<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0;"><tr><td align="center" bgcolor="#2a6cbd" style="border-radius:6px;mso-padding-alt:11px 18px;"><a href="{href}" style="display:inline-block;padding:11px 18px;border:1px solid #2a6cbd;border-radius:6px;color:#ffffff;background-color:#2a6cbd;text-decoration:none;font-size:14px;font-weight:600;line-height:20px;">{escape(action)}</a></td></tr></table>'''
     libraries_html='<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;">'+''.join(cards)+'</table>'
@@ -91,7 +90,6 @@ def build_message(config,smtp,row,secret,rows=None):
 {overview_html}{content_html}
 </td></tr>
 <tr><td style="padding:16px 22px 20px;border-top:1px solid #dce5f0;">
-<p style="margin:0 0 8px;color:#5b6d82;font-size:12px;line-height:19px;">{escape(privacy)}</p>
 <p style="margin:0;color:#5b6d82;font-size:12px;line-height:19px;">Jongmin Kim Lab</p>
 </td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->

@@ -23,9 +23,13 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from library_sequences import is_adapter_dimer
 from report_palette import POOLED, scope_color
 
-BIOTYPES = ('rRNA', 'mt-rRNA', 'mt-mRNA', 'tRNA', 'snRNA', 'snoRNA', 'protein_coding', 'lncRNA', 'other', 'unknown', 'ambiguous_family')
+BIOTYPES = ('rRNA', 'mt-rRNA', 'mt-mRNA', 'tRNA', 'snRNA', 'snoRNA', 'miRNA', 'piRNA', 'siRNA', 'repeat',
+            'protein_coding', 'lncRNA', 'other', 'unknown', 'ambiguous_family')
+# Families that only the small RNA classifier assigns (repeat-derived or sequence-matched units).
+SMALL_RNA_FAMILIES = ('miRNA', 'piRNA', 'siRNA', 'repeat')
 REGIONS = ('CDS', 'five_prime_UTR', 'three_prime_UTR', 'other_exon', 'intron', 'genic_unannotated', 'intergenic')
 LIMITATIONS = [
     'Shallow ONT QC of completed NGS libraries: counts describe observed adapter-bounded units, not original RNA molecules.',
@@ -115,16 +119,30 @@ def classify_biotype(biotype, name, chrom, mitochondrial):
     if 'pseudogene' in value:
         return 'other'
     nuclear_rrna_symbol = bool(re.fullmatch(r'RNA(?:18S|28S|45S|5S|5[-_]8S)[0-9]*', label))
-    mitochondrial_rrna_symbol = mito and label in ('RNR1', 'RNR2', 'MT-RNR1', 'MT-RNR2', 'MTRNR1', 'MTRNR2', 'RRNS', 'RRNL')
+    mitochondrial_rrna_symbol = mito and label in ('RNR1', 'RNR2', 'MT-RNR1', 'MT-RNR2', 'MTRNR1', 'MTRNR2', 'RRNS', 'RRNL',
+                                                    'SRRNA', 'LRRNA')
     if 'rrna' in value or (not value and (nuclear_rrna_symbol or mitochondrial_rrna_symbol)):
         return 'mt-rRNA' if mito else 'rRNA'
     if 'trna' in value or (not value and mito and re.fullmatch(r'(?:MT-)?TRN[A-Z][12]?', label)):
         return 'tRNA'
-    sno_symbol = bool(re.fullmatch(r'(?:SNOR[AD][0-9]+[A-OQ-Z]?(?:-[0-9]+)?|SCARNA[0-9]+)', label))
+    # Untyped annotations: conventional symbols plus "type:name" symbols such as FlyBase snoRNA:Psi28S-1153
+    # or 5SrRNA:CR33443. Pseudogenes (18SrRNA-Psi:CR41602) stay unclassified, like RNA5SP symbols.
+    typed = re.match(r'(TRNA|SNORNA|SCARNA|SNRNA|(?:PRE-|[0-9.]+S)?RRNA)[:_]', label)
+    typed = typed.group(1) if typed and not value else ''
+    if not value and typed == 'TRNA':
+        return 'tRNA'
+    sno_symbol = bool(re.fullmatch(r'(?:SNOR[AD][0-9]+[A-OQ-Z]?(?:-[0-9]+)?|SCARNA[0-9]+)', label)) or typed in ('SNORNA', 'SCARNA')
     if 'snorna' in value or 'scarna' in value or (not value and sno_symbol):
         return 'snoRNA'
-    if 'snrna' in value or (not value and re.fullmatch(r'RNU[0-9]+(?:ATAC)?(?:-[0-9]+)?', label)):
+    if 'snrna' in value or (not value and (re.fullmatch(r'RNU[0-9]+(?:ATAC)?(?:-[0-9]+)?', label) or typed == 'SNRNA')):
         return 'snRNA'
+    if not value and typed.endswith('RRNA'):
+        return 'mt-rRNA' if mito else 'rRNA'
+    mirna_symbol = bool(re.fullmatch(r'(?:MIR-?[0-9][0-9A-Z-]*|MIRLET-?7[0-9A-Z-]*|LET-7[0-9A-Z-]*)', label)) and not label.endswith('HG')
+    if 'mirna' in value or (not value and mirna_symbol):
+        return 'miRNA'
+    if 'pirna' in value:
+        return 'piRNA'
     if value in ('protein_coding', 'mrna'):
         return 'mt-mRNA' if mito else 'protein_coding'
     if 'lncrna' in value or value in ('lincrna', 'antisense', 'sense_intronic', 'sense_overlapping', 'processed_transcript'):
@@ -352,7 +370,7 @@ def read_units(path, index_assignments=None):
             name = row['unit_id']
             if name in result:
                 raise ValueError('Duplicate adapter unit_id: ' + name)
-            if str(row.get('is_adapter_dimer', '0')).lower() in ('1', 'true'):
+            if is_adapter_dimer(row):
                 continue
             result[name] = row
     if index_assignments:
@@ -839,7 +857,9 @@ def reference_source_comparison(rows, assembly):
 
 
 def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='samtools', mapq=10,
-                 mitochondrial=('chrM', 'MT'), index_assignments=None, min_gene_units=10, min_bias_genes=20, min_motif_units=100, assembly='', preparation_json=None, preparation_tsv=None, source_assignments=None, source_summary=None):
+                 mitochondrial=('chrM', 'MT'), index_assignments=None, min_gene_units=10, min_bias_genes=20, min_motif_units=100, assembly='', preparation_json=None, preparation_tsv=None, source_assignments=None, source_summary=None,
+                 small_rna='auto', small_rna_genome=None, bowtie2='bowtie2', repeatmasker=None, mirbase=None,
+                 mirbase_species=None, threads=4, random_match_rate=0.01, small_rna_pirna=None, species_calls=None):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     preparation = json.loads(Path(preparation_json).read_text()) if preparation_json else None
@@ -937,6 +957,41 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
         raise ValueError('Preparation summary counts disagree with adapter units or analysis FASTQ')
     if source_assignments and set(source_units) != seen_fastq:
         raise ValueError('Source-screen sidecar does not cover exactly the analysis FASTQ units')
+    if species_calls:
+        # Per-unit calls of the competitive species screen colour the family and region bars.
+        with open_text(species_calls, 'rt') as handle:
+            calls = {r['unit_id']: r for r in csv.DictReader(handle, delimiter='\t')}
+        if calls.keys() != by_id.keys():
+            raise ValueError('Species-screen units disagree with the non-dimer adapter units')
+        for name, call in calls.items():
+            by_id[name].update(species_call=call['call'], species_name=call['species'], species_reason=call['reason'])
+    small_summary = small_evidence = None
+    if assay == 'rnaseq' and small_rna != 'off':
+        from small_rna import screen as small_rna_screen, should_screen
+        if should_screen(rows, small_rna):
+            if not small_rna_genome:
+                small_summary = {'status': 'unavailable', 'reason': 'The reference has no Bowtie 2 index for short-unit placement.'}
+            else:
+                small_summary, small_evidence = small_rna_screen(
+                    rows, read_fastq(fastq), genome=small_rna_genome, annotation=annotation, assembly=assembly,
+                    bowtie2=bowtie2, repeatmasker=repeatmasker, mirbase=mirbase, mirbase_species=mirbase_species,
+                    threads=threads, rate=random_match_rate, pirna=small_rna_pirna)
+            # Short units take their RNA family from the small RNA classifier: STAR rarely places 18-35 nt
+            # units, and repeat, miRNA and piRNA evidence has no GTF equivalent.
+            for record in small_evidence or ():
+                if record['placement'] == 'not_screened':
+                    continue
+                row = by_id[record['unit_id']]
+                row.update(small_rna_class=record['category'], small_rna_placement=record['placement'])
+                if 'independent_rRNA_panel' in row['family_evidence']:
+                    continue  # a direct rRNA sequence match outranks host annotation
+                if record['category'] == 'unplaced' and row['family'] != 'unknown':
+                    # No full-length ungapped host match (a spliced unit, for example): keep the STAR family.
+                    continue
+                if 'genome_family' not in row:
+                    row.update(genome_family=row['family'], genome_families=list(row['families']))
+                row.update(family=record['family'], families=[record['family']])
+                row['family_evidence'] = sorted(set(row['family_evidence']) | {'small_rna_classifier'})
     summaries = {}
     for scope in ['total'] + sorted({row['scope_id'] for row in rows if row['scope_id']}):
         selected = rows if scope == 'total' else [row for row in rows if row['scope_id'] == scope]
@@ -964,11 +1019,20 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
             'region_priority': list(REGIONS), 'junctions': 'CIGAR N gaps; exact annotation matches are support, not independent validation',
             'gene_counts': 'Observed assigned library units, not transcript abundance or deduplicated RNA molecules',
             'family_classification': 'Explicit biotype first; if missing, CDS features support coding classification and conservative conventional symbols support selected ncRNA families. Other untyped genes remain unknown; evidence is recorded per gene.',
+            'species_call': 'Competitive species screen of the prepared insert: expected (the selected reference), other (species_name), ambiguous or none; species_reason explains ambiguous and none.',
+            'small_rna_family': 'When small RNA QC runs, 18-35 nt units take their family from the small RNA classifier (miRBase sequence, host-genome placement, GTF genes and RepeatMasker repeats); genome_family keeps the STAR-based family.',
             'metaplot': 'All genes with observed coverage on the representative transcript, including single-insert genes. Equal gene weighting; each region shares the whole-transcript per-base denominator. Existing unique MAPQ-pass and RNA-source filters retained. End-bias inference has separate support thresholds.',
             'rarefaction': 'Expected genes detected in subsamples of observed gene-assigned units; no extrapolation'},
         'limitations': LIMITATIONS, 'scopes': summaries,
         'files': ['summary.json', 'units.tsv.gz', 'gene_counts.tsv', 'junctions.tsv', 'rarefaction.tsv', 'profiles.tsv', 'motifs.tsv']}
-    unit_fields = ['unit_id', 'read_id', 'scope_id', 'insert_length', 'analysis_length', 'technical_bases_removed', 'mapping_status', 'mapq', 'family', 'families', 'family_evidence', 'gene_id', 'gene_name', 'gene_strand', 'orientation', 'physical_strand', 'strand_evidence', 'matched_reference_bases', 'genomic_span', 'region_bases', 'junctions', 'known_junctions', 'umi_status', 'umi_sequence', 'preparation_status', 'p5_random_tag', 'fixed_barcode', 'p7_umi', 'p5_trim_bp', 'p7_trim_bp', 'genome_family', 'genome_families', 'source_status', 'source_class', 'source_reference_name', 'source_taxon', 'source_taxon_ambiguous', 'source_matched_fraction', 'source_identity', 'excluded_from_gene_qc_reason']
+    if small_summary is not None:
+        summary['small_rna'] = small_summary
+    if small_evidence is not None:
+        from small_rna import COUNT_FIELDS, FIELDS, count_rows
+        write_tsv(out / 'small_rna.tsv.gz', small_evidence, FIELDS)
+        write_tsv(out / 'small_rna_counts.tsv', count_rows(small_evidence), COUNT_FIELDS)
+        summary['files'].extend(['small_rna.tsv.gz', 'small_rna_counts.tsv'])
+    unit_fields = ['unit_id', 'read_id', 'scope_id', 'insert_length', 'analysis_length', 'technical_bases_removed', 'mapping_status', 'mapq', 'family', 'families', 'family_evidence', 'gene_id', 'gene_name', 'gene_strand', 'orientation', 'physical_strand', 'strand_evidence', 'matched_reference_bases', 'genomic_span', 'region_bases', 'junctions', 'known_junctions', 'umi_status', 'umi_sequence', 'preparation_status', 'p5_random_tag', 'fixed_barcode', 'p7_umi', 'p5_trim_bp', 'p7_trim_bp', 'genome_family', 'genome_families', 'source_status', 'source_class', 'source_reference_name', 'source_taxon', 'source_taxon_ambiguous', 'source_matched_fraction', 'source_identity', 'excluded_from_gene_qc_reason', 'small_rna_class', 'small_rna_placement', 'species_call', 'species_name', 'species_reason']
     write_tsv(out / 'units.tsv.gz', rows, unit_fields)
     if preparation_tsv:
         if str(preparation_tsv).endswith('.gz'):
@@ -1006,7 +1070,7 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
         plots = {'composition': slug + '.composition.svg', 'regions': slug + '.regions.svg', 'profiles': slug + '.profiles.svg', 'rarefaction': slug + '.rarefaction.svg'}
         (out / plots['composition']).write_text(bars_svg(data['family_counts'], sample + ' · ' + scope + ': RNA families', 'All extracted non-dimer units; ambiguous family mappings retained.'))
         (out / plots['regions']).write_text(bars_svg(data['region_bases'], sample + ' · ' + scope + ': annotated regions', 'Unique MAPQ-pass matched bases; intron skips do not contribute coverage.'))
-        (out / plots['profiles']).write_text(profile_svg(data['profiles'], sample + ' · ' + scope + ': transcript coverage',
+        (out / plots['profiles']).write_text(profile_svg(data['profiles'], 'Transcript coverage',
                                                       scope_color(scope)))
         (out / plots['rarefaction']).write_text(rarefaction_svg(data['rarefaction'], sample + ' · ' + scope + ': observed gene detection'))
         data['plots'] = plots
@@ -1073,6 +1137,18 @@ def main():
     parser.add_argument('--min-gene-units', type=int, default=10, help='Minimum units per gene for end-bias inference; metaplots include every observed gene')
     parser.add_argument('--min-bias-genes', type=int, default=20)
     parser.add_argument('--min-motif-units', type=int, default=100)
+    parser.add_argument('--small-rna', choices=('auto', 'on', 'off'), default='auto')
+    parser.add_argument('--small-rna-genome', help='Host Bowtie 2 index for short-unit placement')
+    parser.add_argument('--repeatmasker', help='RepeatMasker .out table for the assembly (plain or gzip)')
+    parser.add_argument('--mirbase', help='miRBase mature.fa (all organisms)')
+    parser.add_argument('--mirbase-species', help='miRBase organism code; default from the assembly')
+    parser.add_argument('--threads', type=int, default=4)
+    parser.add_argument('--bowtie2', default='bowtie2')
+    parser.add_argument('--species-calls', help='Per-unit species calls (TSV.gz) from species_composition.py --units-output')
+    parser.add_argument('--random-match-rate', type=float, default=0.01,
+                        help='Chance-match rate that sets the shortest placeable length and allowed edits')
+    parser.add_argument('--small-rna-pirna', choices=('auto', 'on', 'off'), default='auto',
+                        help='piRNA classes; auto turns them off for assemblies without a piRNA pathway')
     parser.add_argument('--cohort', nargs='+')
     args = parser.parse_args()
     if args.cohort:
@@ -1085,7 +1161,10 @@ def main():
         parser.error('Support thresholds must be positive and MAPQ nonnegative')
     run_analysis(args.bam, args.gtf, args.read_table, args.fastq, args.sample, args.assay, args.out_dir,
                  args.samtools, args.mapq, tuple(filter(None, args.mitochondrial_contigs.split(','))),
-                 args.index_assignments, args.min_gene_units, args.min_bias_genes, args.min_motif_units, args.assembly or '', args.preparation_json, args.preparation_tsv, args.source_assignments, args.source_summary)
+                 args.index_assignments, args.min_gene_units, args.min_bias_genes, args.min_motif_units, args.assembly or '', args.preparation_json, args.preparation_tsv, args.source_assignments, args.source_summary,
+                 args.small_rna, args.small_rna_genome, args.bowtie2, args.repeatmasker, args.mirbase,
+                 args.mirbase_species, args.threads, args.random_match_rate,
+                 None if args.small_rna_pirna == 'auto' else args.small_rna_pirna == 'on', args.species_calls)
 
 
 if __name__ == '__main__':

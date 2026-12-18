@@ -1,11 +1,58 @@
 .rna-composition-card h3{margin:6px 8px 12px;font-size:1rem}
 .rna-composition-card>p{margin:10px 8px 4px;font-size:12px}
 .rna-comparison-scroll{overflow-x:auto}
-.rna-comparison-scroll table{width:100%;min-width:0;border-collapse:collapse;font-size:13px}
+.rna-comparison-scroll table{width:100%;min-width:0;border-collapse:collapse;font-size:14px}
 .rna-comparison-scroll th,.rna-comparison-scroll td{padding:6px 8px;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums}
-.rna-comparison-scroll th:first-child{text-align:left;overflow-wrap:anywhere}
+.rna-comparison-scroll th:first-child{text-align:left;overflow-wrap:break-word;word-break:normal}
 .rna-comparison-scroll th:not(:first-child){overflow-wrap:anywhere}
-.rna-comparison-track{display:block;min-width:35px;height:5px;margin:3px 0 0;border-radius:2px;overflow:hidden;background:#eef2f6}
+.rna-comparison-track{display:block;min-width:35px;height:6px;margin:3px 0 0;border-radius:2px;overflow:hidden;background:#eef2f6}
 .rna-comparison-track i{display:block;height:100%}
 .rna-key{display:inline-block;width:.7em;height:.7em;border-radius:2px;margin-right:.35em}
 @media print{.rna-comparison-track,.rna-key{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rna-comparison-scroll{overflow:visible}.rna-composition-card tr{break-inside:avoid}}
+/* The top of the RNA section: family and region comparison side by side, or stacked for many libraries. */
+.rna-overview{margin:0 0 4px}
+.rna-distributions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch;margin-top:12px}
+.rna-distributions-wide{grid-template-columns:minmax(0,1fr)}
+.rna-overview .plot-card{margin:0;min-width:0;padding:8px;border-radius:9px}
+.rna-overview .rna-profile-panels{margin-top:12px}
+@media(max-width:1000px){.rna-distributions{grid-template-columns:minmax(0,1fr)}}
+/* Many libraries: one row each, cells shaded by share. The library name stays in view while scrolling. */
+.rna-heat :is(th,td){white-space:nowrap}
+.rna-heat td{background:rgb(42 120 200/calc(var(--share,0)*.38))}
+.rna-heat tbody th{position:sticky;left:0;z-index:1;background:#fff;font-weight:500;box-shadow:1px 0 0 #e3e9f0}
+.rna-heat thead th:first-child{position:sticky;left:0;z-index:2}
+.rna-heat tr.rna-heat-total :is(th,td){font-weight:650;border-top:2px solid #d6e0ea}
+details.rna-profile-panels>summary{cursor:pointer;padding:6px 8px;font-weight:650;color:#285e9e}
+details.rna-profile-panels>summary small{margin-left:10px;font-weight:400;font-size:12px;color:#5b6d82}
+details.rna-profile-panels[open]>summary{margin-bottom:8px}
+@media print{.rna-distributions{display:block}.rna-overview .plot-card{margin-bottom:4mm}.rna-heat td{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rna-heat tbody th,.rna-heat thead th:first-child{position:static}}
+
+/* Keep the two comparison grids aligned even when the category counts differ. */
+@media screen and (min-width:1001px){
+  .rna-distributions:not(.rna-distributions-wide) .rna-composition-card{display:flex;flex-direction:column}
+  .rna-distributions:not(.rna-distributions-wide) .rna-comparison-scroll{flex:1;display:grid;grid-template-columns:minmax(0,1fr)}
+  .rna-comparison-scroll thead tr{height:36px}
+}
+@media screen{
+  .rna-overview .rna-composition-card{padding:12px}
+  .rna-comparison-scroll tbody th{font-weight:500;color:#354d64;background:#f7f9fc}
+  .rna-comparison-scroll tbody tr:hover :is(td,th){box-shadow:inset 0 0 0 100px #285e9e0b}
+  .rna-comparison-scroll .rna-heat :is(th,td){padding:9px 10px;font-size:13px}
+  .rna-distributions:has(.rna-empty){grid-template-columns:1fr}
+  .rna-distributions:has(.rna-empty) .rna-comparison-track{display:inline-block;vertical-align:middle;width:65%;margin:0 0 0 14px}
+}
+
+/* Keep the library tint on the heading only, including when children have margins. */
+#rna-qc .profile-detail[open]{background:white}
+#rna-qc .profile-detail[open]>summary{margin:0;border-radius:7px 7px 0 0;background:var(--scope-tint,#f6f8fb);border-bottom:1px solid var(--scope-border,#dbe4ee)}
+#rna-qc .profile-detail>.rna-scope{display:flow-root;margin:0;padding:16px;border:0}
+#rna-qc .rna-core>h4:first-child{margin-top:0;color:#285e9e}
+.rna-report .rna-source-legend{gap:6px 18px;margin:6px 0}
+.rna-report .rna-reasons{margin-bottom:16px}
+.rna-report .rna-low-support{display:inline-block;margin-left:10px;color:#8a531a;font-size:12px;font-weight:500}
+@media screen and (min-width:1001px){
+  .rna-overview .rna-profile-panels>div:has(figure:nth-child(4)):not(:has(figure:nth-child(5))){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.rna-overview .rna-profile-panels figure img{display:block;width:100%;max-width:100%;height:auto}
+.rna-overview .rna-profile-panels figure>a{display:block;min-width:0}
+.rna-overview .rna-profile-panels figcaption{overflow-wrap:anywhere}

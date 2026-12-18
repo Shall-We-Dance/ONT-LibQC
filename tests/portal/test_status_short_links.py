@@ -172,12 +172,12 @@ class StatusLinksTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/links/resolve',json={'key':None}).status_code,404)
         self.assertEqual(self.client.post('/api/links/resolve',json={'key':'x'*22},headers={'Origin':'https://other.example'}).status_code,403)
 
-    def test_retention_defaults_to_thirty_days(self):
+    def test_retention_defaults_to_180_days(self):
         self.assertEqual(DEFAULTS['timeout_seconds'],7200)
         before=time.time();job=self.create()[0];row=self.store.get(job['id'])
-        self.assertEqual(self.client.get('/api/catalog').json()['retention_days'],30)
-        self.assertGreaterEqual(row['expires'],before+30*86400)
-        self.assertLess(row['expires'],time.time()+30*86400+1)
+        self.assertEqual(self.client.get('/api/catalog').json()['retention_days'],180)
+        self.assertGreaterEqual(row['expires'],before+180*86400)
+        self.assertLess(row['expires'],time.time()+180*86400+1)
 
     def test_mail_uses_short_links_without_changing_legacy_rows(self):
         jobs=self.create(2);rows=[self.store.get(job['id']) for job in jobs]

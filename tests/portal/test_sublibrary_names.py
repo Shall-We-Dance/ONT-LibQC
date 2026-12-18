@@ -122,3 +122,17 @@ class NameTests(unittest.TestCase):
         (root/'data/metrics/sample.json').write_text('{"sub_libraries":[]}')
         self.assertNotIn('Edit names', self.client.get(self.job['report_url']).text)
         self.assertEqual(self.save({'lib01':'A'}).status_code, 404)
+
+    def test_many_sublibraries_keep_the_name_column_and_editor(self):
+        from ont_portal.sublibrary_names import annotate_page
+        # The long index table changes layout; the portal must still recognise it.
+        scopes = [dict(scope_id=f'lib{i:02d}', scope_name=f'lib{i:02d}', i5='ACGT', i7='TGCA') for i in range(1, 17)]
+        panel = identity_panel_html(dict(sub_libraries=scopes, assay='rnaseq'), dict(mode='multiplexed_library'),
+                                    [dict(scope, name=scope['scope_name']) for scope in scopes])
+        self.assertIn('identity-stacked', panel)
+        page = annotate_page('<html><head></head><body>' + panel + '</body></html>',
+                             {scope['scope_id']: scope for scope in scopes}, {'lib16': 'Last one'}, editor='/sublibrary-names/key')
+        self.assertIn('>Edit names</a>', page)
+        self.assertIn('<th>Library</th><th>Name</th>', page)
+        self.assertEqual(page.count('class="scope-name"'), 16)
+        self.assertIn('>Last one</td>', page)

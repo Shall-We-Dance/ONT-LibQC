@@ -72,7 +72,7 @@ class ScrnaCatalogTests(unittest.TestCase):
             (self.root / f'other.{part}.bt2l').touch()
         self.catalog['species_composition'] = {
             'indexes': {'host': host, 'competitor': str(competitor)},
-            'assembly_aliases': {'synthetic': 'host'},
+            'assembly_aliases': {'synthetic': 'host'}, 'random_match_rate': 0.003,
         }
         cfg, mounts = self.build()
         settings = cfg['scrna']
@@ -80,6 +80,7 @@ class ScrnaCatalogTests(unittest.TestCase):
         self.assertEqual(settings['species_panel'], '/job/scrna-species.json')
         panel = json.loads((self.root / 'scrna-species.json').read_text())
         self.assertNotIn(str(self.root), json.dumps([cfg, panel]))
+        self.assertEqual(panel['random_match_rate'], 0.003)
         self.assertEqual(panel['assembly_aliases'], {'synthetic': 'host'})
         self.assertEqual(set(panel['indexes']), {'host', 'competitor'})
         for field, suffix in [('host', 'bt2'), ('competitor', 'bt2l')]:

@@ -24,7 +24,8 @@ from report_bundle import validate
 from report_export import add_pdf_export
 from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, METRIC_META, REPORT_CSS, REPORT_TOOLTIP_SCRIPT,
                             contact_filter_details_html, contact_ratio_detail_rows, metric_reference_cell,
-                            scope_metric_cell, scoped_metric_rows)
+                            scope_metric_cell, scoped_metric_rows, table_label_script, MATRIX_LABELS,
+                            metric_heading, contact_ratio_detail_cell)
 from report_palette import scope_color
 from report_profiles import render_profiles_card
 from report_sublibrary import render_sublibrary_composition
@@ -50,7 +51,8 @@ class Elements(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         start = self.position()
-        node = dict(tag=tag, attrs=dict(attrs), start=start, end=start+len(self.get_starttag_text()),
+        opened = start+len(self.get_starttag_text())
+        node = dict(tag=tag, attrs=dict(attrs), start=start, end=opened, open_end=opened,
                     parent=self.stack[-1] if self.stack else None)
         self.elements.append(node)
         if tag not in VOID: self.stack.append(node)
@@ -79,7 +81,9 @@ class Elements(HTMLParser):
 
 def replace_ranges(text, replacements):
     end = len(text)
-    for node, replacement in sorted(replacements, key=lambda pair: pair[0]['start'], reverse=True):
+    # From the end of the text backwards. An insertion (an empty range) at the start of a replaced
+    # element is applied after that element, so it lands in front of it.
+    for node, replacement in sorted(replacements, key=lambda pair: (pair[0]['start'], pair[0]['end']), reverse=True):
         if not node.get('closed') or node['end'] > end: raise ValueError('Overlapping presentation replacements')
         text = text[:node['start']]+replacement+text[node['end']:]
         end = node['start']
@@ -90,6 +94,7 @@ def replace_ranges(text, replacements):
 # navy or a previous scope palette for the curve and uncertainty band.
 GENE_SERIES_PAINT = re.compile(
     r"""(\b(?:fill|stroke)(?:=["']|:\s*))(?:#000080|#2a6cbd|#23877f|#8364b2|#b66b35|"""
+    r"""#2878c8|#df7a14|#219357|#9356c0|#ca4d87|#1196aa|#819610|#d34d45|"""
     r"""#427c9b|#a4547c|#68863b|#675ea4|#e64b35|#4dbbd5|#00a087|#3c5488|"""
     r"""#f39b7f|#8491b4|#91d1c2|#dc0000|#7e6148|#b09c85)\b""", re.IGNORECASE,
 )
@@ -215,13 +220,27 @@ def refresh_profile_layout(root, sample, text):
             if navigation != parsed.fragment(anchor):
                 replacements.append((anchor, navigation))
     if rna is not None:
+        # The family and region comparison, small RNA and the transcript metaplots open the RNA section.
+        # Earlier layouts kept them in this section under other names or in the profiles card.
+        from rna_report import rna_overview_html
+        labels = {scope['scope_id']: scope.get('scope_name', scope['scope_id']) for scope in scopes[1:]}
+        overview = rna_overview_html(rna, '../data/rna/' + sample, labels)
+        assay = next((n for n in parsed.elements if n['attrs'].get('id') == 'rna-qc' and n.get('closed')), None)
+        stale = []
         for node in parsed.elements:
-            parent = node['parent']
-            if parent and parent['attrs'].get('id') == 'rna-qc':
-                if 'rna-comparison' in node['attrs'].get('class', '').split():
-                    replacements.append((node, ''))
-                elif node['tag'] == 'style' and '.rna-comparison{' in parsed.fragment(node):
-                    replacements.append((node, ''))
+            if not assay or node['parent'] is not assay:
+                continue
+            classes = set(node['attrs'].get('class', '').split())
+            if classes & {'rna-comparison', 'rna-overview'} or (node['tag'] == 'style' and '.rna-comparison{' in parsed.fragment(node)):
+                stale.append(node)
+        if stale:
+            replacements += [(stale[0], overview)] + [(node, '') for node in stale[1:]]
+        elif assay:
+            children = [n for n in parsed.elements if n['parent'] is assay and n.get('closed')]
+            anchor = next((n for n in children if 'rna-metadata' in n['attrs'].get('class', '').split()), None) \
+                or next((n for n in children if n['tag'] == 'h2'), None)
+            position = anchor['end'] if anchor else assay['open_end']
+            replacements.append((dict(start=position, end=position, closed=True), overview))
         # Retained RNA assay cards own their text, tables and evidence colors.
         # Update just the identity marker and the two custom properties in the header.
         for scope in scopes[1:]:
@@ -418,7 +437,79 @@ def refresh_species_layout(root, sample, text):
     return replace_ranges(text, changes)
 
 
+def refresh_library_tables(text, metric):
+    """Refresh row-per-library matrices without rebuilding unrelated metrics or custom ranges."""
+    libraries = metric.get('sub_libraries', [])
+    scopes = [dict(metric, scope_id='total', scope_name='Total library'), *libraries]
+    parsed = Elements(text)
+    scripts = [n for n in parsed.elements if n['tag'] == 'script' and 'data-libraries' in n['attrs']]
+    script = table_label_script(libraries)
+    changes = [(n, script if i == 0 else '') for i, n in enumerate(scripts)]
+    names = {label: k for k in (*COLLISION_ROWS, *CONTACT_RATIOS)
+             for label in (METRIC_META[k][0], MATRIX_LABELS.get(k, METRIC_META[k][0]))}
+
+    def label(node):
+        return html.unescape(re.sub(r'<[^>]*>', '', parsed.fragment(node))).rstrip('ⓘ').strip()
+
+    for table in parsed.elements:
+        if table['tag'] != 'table' or 'qc-matrix' not in table['attrs'].get('class', '').split():
+            continue
+        groups = {'thead': {}, 'tbody': {}, 'tfoot': {}}
+        for cell in parsed.elements:
+            if cell['tag'] not in ('th', 'td') or not parsed.within(cell, table):
+                continue
+            row = cell['parent']
+            group = row['parent']
+            if group['parent'] is table:
+                groups[group['tag']].setdefault(row['start'], []).append(cell)
+        headers, = groups['thead'].values()
+        rows = list(groups['tbody'].values())
+        if (len(rows) != len(scopes) or any(len(row) != len(headers) for row in rows)
+                or any(label(row[0]) != s.get('scope_name', s['scope_id']) for row, s in zip(rows, scopes))):
+            raise ValueError('Library matrix does not match the retained metrics')
+        for cells, scope in zip(rows[1:], libraries):
+            row = cells[0]['parent']
+            opening = text[row['start']:row['open_end']]
+            color = scope_color(scope['scope_id'])
+            updated = re.sub(r'--library-color:#[0-9a-fA-F]{6}', '--library-color:' + color, opening)
+            if updated != opening:
+                changes.append((dict(row, end=row['open_end']), updated))
+
+        keys = [names.get(label(h)) for h in headers]
+        for col, key in enumerate(keys):
+            if not key:
+                continue
+            detail = key in CONTACT_RATIOS and 'metric-tip' not in parsed.fragment(headers[col])
+            missing = [k for k in COLLISION_ROWS[1:] if k not in keys] if key == 'collision_oe' else []
+            if not detail:
+                headings = ''.join(f"<th scope='col'>{metric_heading(k, compact=True)}</th>" for k in [key, *missing])
+                changes.append((headers[col], headings))
+            for cells, scope in zip(rows, scopes):
+                old = parsed.fragment(cells[col])
+                value = old
+                if detail:
+                    n, d, ci = CONTACT_RATIOS[key]
+                    complete = scope.get(n) is not None and scope.get(d) is not None
+                    if ci and 'Wilson' in old:
+                        complete &= all(scope.get(ci + suffix) is not None for suffix in ('_ci95_low', '_ci95_high'))
+                    if complete and ('Low contact count' not in old or scope.get('contact_evidence_status')):
+                        value = contact_ratio_detail_cell(scope, key)
+                elif scope.get(key) is not None and '<details' not in old:
+                    value = scope_metric_cell(scope, key, {}).replace(" tabindex='0'", "")
+                extra = ''.join(scope_metric_cell(scope, k, {}) for k in missing).replace(" tabindex='0'", "")
+                changes.append((cells[col], value + extra))
+            for footer in groups['tfoot'].values():
+                if missing or (key == 'cis_ratio' and not detail):
+                    changes.append((footer[col], ''.join(metric_reference_cell(k, {}, scopes[0]) for k in [key, *missing])))
+    result = replace_ranges(text, changes)
+    if script and not scripts:
+        result = result.replace('</body>', script + '</body>', 1)
+    return result
+
+
 def refresh_tables(root, sample, text):
+    metric = json.loads((root/'data/metrics'/f'{sample}.json').read_text())
+    text = refresh_library_tables(text, metric)
     text = refresh_collision_rows(root, sample, text)
     text = refresh_contact_ratios(root, sample, text)
     text = refresh_species_layout(root, sample, text)

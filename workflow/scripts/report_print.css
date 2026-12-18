@@ -141,3 +141,15 @@
  #spike-screen{break-before:page;margin-top:0}
  .report-print-overview .qc-metrics{break-inside:avoid}
 }
+@media print {
+  /* Whole words in headers, notes kept in one piece, and an opened RNA library starts on its own page. */
+  .note,.rna-empty{break-inside:avoid;page-break-inside:avoid}
+  .identity-card .pair-table{table-layout:auto}
+  .identity-card .pair-table th,.identity-card .pair-table td{overflow-wrap:normal;word-break:normal;white-space:nowrap}
+  #rna-qc .profile-detail{border:0;background:none;padding:0;margin:0}
+  /* The first opened library follows the section heading; each further one starts a page. */
+  #rna-qc .profile-detail[open]~.profile-detail[open]{break-before:page}
+  #rna-qc .profile-detail>.rna-scope{break-before:auto}
+  .rna-evidence-block .rna-table table{min-width:0;width:100%;table-layout:fixed}
+  .rna-comparison-scroll .rna-heat :is(th,td){min-width:0;white-space:normal;padding:1.2mm .6mm;font-size:7.5pt;overflow-wrap:anywhere}
+}

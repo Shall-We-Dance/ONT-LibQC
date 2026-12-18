@@ -28,7 +28,7 @@ class LibraryIdentityTests(unittest.TestCase):
                                   'adapter_family_counts': {'truseq': 1600}, 'informative_support': 1080,
                                   'support_fraction': 1080 / 1125}]}}}
         block = library_identity(summary)
-        for text in ('test-assembly', 'scRNA-seq', 'Single Library', '96.0%', '1,080 / 1,125',
+        for text in ('test-assembly', 'scRNA-seq', 'Single library', '96.0%', '1,080 / 1,125',
                      'AACCAACC', 'TTGGTTGG', 'TruSeq', '&lt;library&gt;'):
             self.assertIn(text, block)
         for text in ('<library>', 'Edit names', '80.0%'):
@@ -37,7 +37,7 @@ class LibraryIdentityTests(unittest.TestCase):
     def test_older_summaries_keep_index_sequences_and_do_not_impute_shares(self):
         block = library_identity({'physical_indexes': {'lib01': {'i5': '', 'i7': 'TTGGTTGG'},
                                                          'lib02': {'i5': None, 'i7': 'CCTTCCTT'}}})
-        for text in ('Not Recorded', 'No index', 'Not detected', 'TTGGTTGG', 'CCTTCCTT'):
+        for text in ('Not recorded', 'No index', 'Not detected', 'TTGGTTGG', 'CCTTCCTT'):
             self.assertIn(text, block)
         self.assertNotIn('0.0%', block)
         self.assertIn('Physical indexes were not recorded', library_identity({}))
