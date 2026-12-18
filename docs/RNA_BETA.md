@@ -100,6 +100,31 @@ RNA-seq reports classify short inserts for any prepared reference. The classifie
 
 The default `samples.<id>.small_rna: auto` runs the classifier if at least 50 units and at least half of the non-dimer units in the sample or any assigned sublibrary are 18–35 nt after preparation. This is a routing heuristic. Set the value to `"on"` for a smaller library or `"off"` to skip it. CLIP and single-cell workflows are unchanged.
 
+### Prepare resources for a portal
+
+Run the following from the repository root with Python 3.11 or later. Use a new output directory accessible to the worker. The script reads the operator catalog and writes a separate candidate. It leaves the active catalog untouched.
+
+```sh
+python3 portal/scripts/prepare_small_rna.py --download \
+  --catalog catalog.admin.json --inputs cache/repeats --mature cache/mature.fa \
+  --output references/small-rna-v1 --candidate catalog.next.json
+```
+
+The [source list](../portal/scripts/small_rna_sources.json) pins UCSC repeat tables, chromosome sizes and aliases by SHA-256. The script also checks the miRBase FASTA checksum. Omit `--download` to reuse the cache offline. Each reference needs its catalog ID, chromosome sizes and primary chromosomes. The script checks chromosome lengths, maps aliases and retains repeat names, classes and strands. Empty intervals and contigs outside the target assembly are skipped.
+
+| Portal reference | RepeatMasker | miRBase code |
+| --- | --- | --- |
+| hg38 | hg38 | hsa |
+| mm39 | mm39 | mmu |
+| dm6 | dm6 | dme |
+| ce11 | WBcel235 | cel |
+| GRCz12ab | GRCz12ab | dre |
+| ARS_UCD2 | ARS-UCD2.0 | bta |
+| TAIR10 | TAIR10.1 | ath |
+| sacCer3 | R64 | No mature entries in this snapshot |
+
+Review the counts and hashes in `manifest.json` and the catalog changes. Back up the active catalog, replace it with the candidate while the worker is idle and restart the worker. New RNA-seq jobs use `small_rna_repeatmasker` for the normalized table. The separate single-cell `repeatmasker` setting stays intact. Existing RNA-seq catalogs can still use `repeatmasker` for .out files.
+
 ### Resources
 
 ```yaml
@@ -115,7 +140,7 @@ small_rna:
 ```
 
 - UCSC distributes RepeatMasker tables as `<assembly>.fa.out.gz`. Contig names must match the Bowtie 2 index and GTF. If most placed loci lie on contigs the table never names, the report warns about a naming mismatch.
-- The miRBase [mature.fa](https://www.mirbase.org/download/) contains every organism. The workflow selects entries by organism code: `dme` for dm6, `hsa` for hg38, `mmu` for mm39, and so on. `small_rna.MIRBASE_SPECIES` holds the map; `small_rna_mirbase_species` overrides it.
+- The miRBase [mature.fa](https://www.mirbase.org/download/) contains sequences from multiple organisms. The workflow selects entries by organism code: `dme` for dm6, `hsa` for hg38, `mmu` for mm39, and so on. `small_rna.MIRBASE_SPECIES` holds the map; `small_rna_mirbase_species` overrides it.
 - A missing optional resource removes the classes that depend on it, and the report names it. Without a Bowtie 2 index the panel reports that it is unavailable.
 - Portal jobs mount `repeatmasker` and `mirbase_mature` read-only for RNA-seq. A catalog can share miRBase under the top-level `small_rna.mirbase_mature`.
 
