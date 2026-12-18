@@ -23,9 +23,9 @@ With the relevant reference panels, you can also [check species composition](doc
 
 ## Try it online
 
-Upload FASTQ files at **[ontlibqc.org](https://ontlibqc.org)**, then choose a reference and assay for each library. Email is optional; save the private task link to return to your results. The server accepts up to 16 files per batch, 50 MB each, and keeps reports for 180 days. Do not submit patient data or other sensitive personal data.
+Upload FASTQ files at **[ontlibqc.org](https://ontlibqc.org)**, then choose a reference and assay for each library. Email is optional: the private task link is all you need to get back to your results, so save it. The server accepts up to 16 files per batch, 50 MB each, and keeps reports for 180 days. Do not upload patient data or other sensitive personal data.
 
-Library structure is detected automatically for single- and dual-index libraries, including the overlapping P5/Read-1 junction in TruSeq single-index adapters. An undetected index end remains unknown rather than being treated as absent. Use **Customize** for fixed-length UMIs or custom adapters. [Help](https://ontlibqc.org/help) covers settings, input limits and result interpretation.
+Library structure is detected automatically for single- and dual-index libraries, including TruSeq single-index adapters, where P5 and Read 1 overlap. If no index is found at one end, the report shows it as unknown instead of assuming there is none. Use **Customize** for fixed-length UMIs or custom adapters. [Help](https://ontlibqc.org/help) explains the settings, the input limits and how to read the results.
 
 | Example | Reference | Report contents |
 | --- | --- | --- |
@@ -59,21 +59,21 @@ The default target is `all`. Start with [config.example.yaml](config.example.yam
 | `params` / `qc_reference_ranges` | Analysis settings and local cutoffs; [metric definitions](workflow/scripts/metric_definitions.json) |
 | `tools` | Optional executable overrides; otherwise tools are found on `PATH` |
 
-**BWA-MEM2 is the default Micro-C aligner.** To use classic BWA-MEM, set `mapper: bwa-mem` for the sample and provide a separately built `bwa_index` (`bwa index`). The chosen variant is used for endpoint mapping, full-insert ligation analysis and Pairtools. A portal operator can override the default with a reference's `microc_mapper` setting.
+**BWA-MEM2 is the default Micro-C aligner.** To use classic BWA-MEM instead, set `mapper: bwa-mem` for the sample and point `bwa_index` at an index built with `bwa index`. The aligner you choose is used throughout: end mapping, full-insert ligation analysis and Pairtools. On a portal, the operator can change the default for a reference with `microc_mapper`.
 
 <details>
 <summary>Index reuse and memory settings</summary>
 
 - `minimap2_index` reuses a saved `.mmi` built with `-k 9 -w 5`.
-- `bwa_batch_bases` bounds classic BWA batches; its default is 1,000,000 bases.
+- `bwa_batch_bases` sets the batch size for classic BWA (default 1,000,000 bases).
 - `samtools_sort_memory` controls memory per sorting thread. The portal uses `128M`.
-- Reference preparation and server resource limits are described in the [deployment guide](portal/README.md#reference-and-index-preparation).
+- The [deployment guide](portal/README.md#reference-and-index-preparation) covers reference preparation and server resource limits.
 
 </details>
 
 ## Read the report
 
-Open `report/index.html` after the workflow finishes. Share the entire `report/` folder, or download **Complete report (ZIP)** from an online result. Extract the ZIP and open `report/index.html`.
+When the workflow finishes, open `report/index.html`. To share a report, send the whole `report/` folder. For an online result, download **Complete report (ZIP)**, extract it and open `report/index.html`.
 
 | Location | Contents |
 | --- | --- |
@@ -83,30 +83,30 @@ Open `report/index.html` after the workflow finishes. Share the entire `report/`
 | `report/data/` | QC metrics, adapter/index tables, screening results and analysis settings |
 | `report/downloads.html` | Links to all report data |
 
-Chromatin reports accept additional BED files in the browser. Choose a plot mode, confirm the reference coordinates, then select **Draw metaplot**. The submitted BED plot stays available for comparison. Export new plots with their own controls before leaving the page; they are not added to the saved report ZIP.
+You can add more BED files to a Chromatin report in the browser. Choose a plot mode, confirm that the coordinates match the reference, then select **Draw metaplot**. The plot from the BED you submitted stays on the page for comparison. New plots exist only in your browser and are not added to the report ZIP, so export them before you leave the page.
 
 <details>
 <summary>Chromatin alignment</summary>
 
-Bowtie2 uses local alignment with default thresholds of MAPQ ≥20, at least 30 aligned bases and ≥80% query coverage. A terminal foldback is trimmed only when end-to-end realignment of the trimmed insert confirms the same locus. The correction preserves the original recovered-unit denominator.
+Bowtie2 runs in local mode. By default an alignment needs MAPQ ≥20, at least 30 aligned bases and ≥80% of the insert aligned. A foldback at the end of an insert is trimmed only if the trimmed insert then aligns end to end at the same locus. Percentages are still calculated over all recovered units.
 
 </details>
 
 ### Micro-C interpretation
 
-Pairtools analyzes overlapping insert ends of at most 150 bp using fastp and the configured BWA aligner. It complements the native contact and full-insert analyses. All parsed pairs, including DD, WW and Other, remain in the denominator; fastp exclusions are listed separately.
+Pairtools analyzes the two ends of each insert (at most 150 bp each; they can overlap), using fastp and the configured BWA aligner. It adds to the report's own contact and full-insert analyses. Percentages are out of all parsed pairs, including DD, WW and Other; reads removed by fastp are listed separately.
 
-DD marks coordinate duplicates at the observed depth. It does **not** estimate PCR duplication or library complexity. Counts, fractions, settings and per-unit pair types are in `report/data/pairtools/`. See the [Pairtools category definitions](https://pairtools.readthedocs.io/en/latest/parsing.html). Promoter/gene-body/distal percentage bars are shown only for Chromatin libraries.
+DD counts pairs with the same coordinates at the depth you sequenced. It is not an estimate of PCR duplication or library complexity. Counts, fractions, settings and per-unit pair types are in `report/data/pairtools/`, and the categories are defined in the [Pairtools documentation](https://pairtools.readthedocs.io/en/latest/parsing.html). The promoter / gene body / distal bars appear only in Chromatin reports.
 
 ### Working files
 
-Calculation intermediates go to `output_dir` (default `.work`). After the report and its links pass validation, the workflow removes this directory, including BAM/SAM, extracted FASTQ, coverage tracks and matrices. Failed runs retain working files for resumption. Original FASTQ and supplied references are preserved.
+Intermediate files go to `output_dir` (default `.work`). Once the report is written and its links have been checked, the workflow deletes this directory, including BAM/SAM, extracted FASTQ, coverage tracks and matrices. If a run fails, the working files are kept so you can resume. Your FASTQ and reference files are never deleted.
 
-Use `report_dir` to change the report location. It must be separate from `output_dir`, and neither directory may contain input or reference files. Recomputing a completed analysis requires the original inputs.
+Use `report_dir` to put the report somewhere else. Keep it separate from `output_dir`, and keep input and reference files out of both. To rerun a finished analysis you need the original inputs.
 
 ## Self-hosting and support
 
-The [portal guide](portal/README.md) covers deployment, reference preparation, resource limits and private report access. Limits are configurable by the operator.
+The [portal guide](portal/README.md) covers deployment, reference preparation, resource limits and private report access. The operator sets the limits.
 
 For questions or problems, [open an issue](https://github.com/Shall-We-Dance/ONT-LibQC/issues) or email [hl2522@cornell.edu](mailto:hl2522@cornell.edu).
 
