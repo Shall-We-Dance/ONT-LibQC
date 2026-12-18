@@ -1,6 +1,144 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=59"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
-<nav class="help-nav" aria-label="Help topics"><a href="#quick-start">Quick start</a><a href="#input">Input files</a><a href="#settings">Settings</a><a href="#results">Results</a><a href="#limits">Limits &amp; privacy</a><a href="#troubleshooting">Troubleshooting</a><a href="#cite">Citation</a></nav>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=61"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
+<nav class="help-nav" aria-label="Help topics"><a href="#uses">Library checks</a><a href="#quick-start">Quick start</a><a href="#input">Input files</a><a href="#settings">Settings</a><a href="#results">Results</a><a href="#limits">Limits &amp; privacy</a><a href="#troubleshooting">Troubleshooting</a><a href="#contact">Contact</a><a href="#cite">Citation</a></nav>
+<section class="panel help-section" id="uses" aria-labelledby="uses-title">
+  <h2 id="uses-title">What can I check with ONT-LibQC?</h2>
+  <p class="field-note">These examples use illustrative data. Available checks depend on your assay and reference genome.</p>
+  <h3 class="help-group" id="general-qc">General library QC</h3>
+  <div class="help-uses" role="group" aria-labelledby="general-qc">
+    <article>
+      <h4>Pooling ratios</h4>
+      <p>Compare each sublibrary’s share of reconstructed units with your planned mix. Check how much of the pool has no assigned index.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Example pool with 45% lib01, 30% lib02, 20% lib03 and 5% unassigned.">
+        <g transform="translate(20 29)">
+          <rect width="162" height="36" fill="#2878c8"/>
+          <rect x="162" width="108" height="36" fill="#df7a14"/>
+          <rect x="270" width="72" height="36" fill="#219357"/>
+          <rect x="342" width="18" height="36" fill="#adbaca"/>
+          <g fill="white" text-anchor="middle" font-weight="600">
+            <text x="81" y="23">45%</text><text x="216" y="23">30%</text><text x="306" y="23">20%</text>
+          </g>
+          <rect y="56" width="11" height="11" rx="2" fill="#2878c8"/><text x="19" y="67">lib01</text>
+          <rect x="184" y="56" width="11" height="11" rx="2" fill="#df7a14"/><text x="203" y="67">lib02</text>
+          <rect y="81" width="11" height="11" rx="2" fill="#219357"/><text x="19" y="92">lib03</text>
+          <rect x="184" y="81" width="11" height="11" rx="2" fill="#adbaca"/><text x="203" y="92">Unassigned · 5%</text>
+        </g>
+      </svg>
+    </article>
+    <article>
+      <h4>Library identity and contamination</h4>
+      <p>Verify i5 and i7 index pairs, then check for unexpected species. Review Mycoplasma and spike-in signals for each sublibrary.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Example sublibrary with an index pair, 95% human matches, 5% other or unresolved, no Mycoplasma signal and a spike-in signal.">
+        <rect x="18" y="17" width="11" height="11" rx="2" fill="#2878c8"/>
+        <text x="37" y="28" font-weight="600">lib01</text>
+        <text x="116" y="28">i5 · CTGTACCA</text><text x="261" y="28">i7 · CACAGACT</text>
+        <path d="M18 41H382" stroke="#dce5f0"/>
+        <text x="18" y="64">Human · 95%</text><text x="382" y="64" text-anchor="end">Other or unresolved · 5%</text>
+        <rect x="18" y="75" width="346" height="17" fill="#2a6ebb"/>
+        <rect x="364" y="75" width="18" height="17" fill="#adbaca"/>
+        <circle cx="24" cy="119" r="5" fill="#98a9ba"/><text x="36" y="124">No Mycoplasma signal</text>
+        <circle cx="242" cy="119" r="5" fill="#e5a024"/><text x="254" y="124">Spike-in signal</text>
+      </svg>
+    </article>
+    <article>
+      <h4>Library size distribution</h4>
+      <p>Compare full-library size profiles across sublibraries. Look for shifts in the main peak or a second peak from shorter molecules.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Example size profiles with peaks near 300 bp for lib01 and 500 bp for lib02.">
+        <path d="M25 45H375M25 78H375" stroke="#dce5f0"/>
+        <path d="M25 113C55 113 54 85 70 85S86 112 98 105C125 92 120 15 149 15S171 87 213 100S286 112 375 113Z" fill="#2878c8" fill-opacity=".09"/>
+        <g fill="none" stroke-width="2.6">
+          <path d="M25 113C55 113 54 85 70 85S86 112 98 105C125 92 120 15 149 15S171 87 213 100S286 112 375 113M278 21h20" stroke="#2878c8"/>
+          <path d="M25 113C111 113 132 112 165 94S197 15 232 15S260 77 300 99S350 111 375 113M278 43h20" stroke="#df7a14"/>
+        </g>
+        <text x="306" y="26">lib01</text><text x="306" y="48">lib02</text>
+        <path d="M25 113H375" stroke="#8598af"/>
+        <g text-anchor="middle"><text x="66" y="135">100</text><text x="149" y="135">300</text><text x="232" y="135">500</text><text x="315" y="135">700 bp</text></g>
+      </svg>
+    </article>
+    <article>
+      <h4>Library structure and adapter dimers</h4>
+      <p>Check whether both adapters flank an insert. See how often adapters join directly, forming dimers that take up sequencing reads.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="A complete library unit has an insert between its adapters. An adapter dimer has no insert.">
+        <text x="20" y="25">Complete library unit</text>
+        <text x="20" y="94">Adapter dimer</text>
+        <g fill="#285e9e">
+          <rect x="20" y="35" width="47" height="28" rx="3"/><rect x="333" y="35" width="47" height="28" rx="3"/>
+          <rect x="20" y="104" width="47" height="28" rx="3"/><rect x="179" y="104" width="47" height="28" rx="3"/>
+        </g>
+        <path fill="#cbdff5" d="M69 35h53v28H69zM278 35h53v28h-53zM69 104h53v28H69zM124 104h53v28h-53z"/>
+        <rect x="124" y="35" width="152" height="28" rx="2" fill="#219357"/>
+        <g text-anchor="middle" font-weight="600">
+          <g fill="white">
+            <text x="44" y="54">P5</text><text x="200" y="54">Insert</text><text x="356" y="54">P7</text>
+            <text x="44" y="123">P5</text><text x="202" y="123">P7</text>
+          </g>
+          <text x="95" y="54">i5</text><text x="305" y="54">i7</text>
+          <text x="95" y="123">i5</text><text x="151" y="123">i7</text>
+        </g>
+        <path d="M240 118h27" stroke="#8598af"/><text x="277" y="123">No insert</text>
+      </svg>
+    </article>
+  </div>
+  <h3 class="help-group" id="assay-qc">Assay-specific QC</h3>
+  <div class="help-uses" role="group" aria-labelledby="assay-qc">
+    <article>
+      <h4>Chromatin enrichment</h4>
+      <p>Check whether signal peaks at transcription start sites (TSS), transcription end sites (TES) or across gene bodies. Explore your own regions with a BED file.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Chromatin metaplot with a prominent TSS peak and a smaller TES peak.">
+        <path d="M25 45H375M25 78H375" stroke="#dce5f0"/>
+        <path d="M119 14V113M281 14V113" stroke="#8598af" stroke-dasharray="4 4"/>
+        <path d="M25 94Q41 88 53 93T79 90C105 85 99 16 119 16S134 72 155 75S177 69 192 77S211 73 226 79S246 81 257 76S269 54 281 54S294 84 313 88S328 96 345 92S367 96 375 94V113H25Z" fill="#2878c8" fill-opacity=".12"/>
+        <path d="M25 94Q41 88 53 93T79 90C105 85 99 16 119 16S134 72 155 75S177 69 192 77S211 73 226 79S246 81 257 76S269 54 281 54S294 84 313 88S328 96 345 92S367 96 375 94" stroke="#2878c8" stroke-width="2.6" fill="none"/>
+        <path d="M25 113H375" stroke="#8598af"/>
+        <text x="19" y="135">−5 kb</text><text x="119" y="135" text-anchor="middle">TSS</text>
+        <text x="200" y="135" text-anchor="middle">Gene body</text><text x="281" y="135" text-anchor="middle">TES</text><text x="381" y="135" text-anchor="end">+5 kb</text>
+      </svg>
+    </article>
+    <article>
+      <h4>3D genome digestion and ligation</h4>
+      <p>For Micro-C, inspect MNase fragment sizes and see how often two or more fragments appear joined. Follow contact pairs through mapping and filtering.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Micro-C example with two fragments from separate genomic positions joined at a ligation junction.">
+        <text x="20" y="27">Digestion</text><text x="132" y="27">Fragment A</text><text x="277" y="27">Fragment B</text>
+        <path d="M104 48H383" stroke="#bccada" stroke-width="4"/>
+        <rect x="128" y="40" width="91" height="16" rx="3" fill="#2878c8"/><rect x="273" y="40" width="91" height="16" rx="3" fill="#df7a14"/>
+        <path d="M124 34V62M223 34V62M269 34V62M368 34V62" stroke="#52677e" stroke-dasharray="3 2"/>
+        <path d="M128 58L155 89M219 58L246 89M273 58L246 89M364 58L337 89" stroke="#a3b4c7" fill="none"/>
+        <text x="20" y="104">Ligation</text>
+        <rect x="155" y="91" width="90" height="16" fill="#2878c8"/><rect x="247" y="91" width="90" height="16" fill="#df7a14"/>
+        <path d="M246 110V119" stroke="#52677e"/><text x="246" y="136" text-anchor="middle">Ligation junction</text>
+      </svg>
+    </article>
+    <article>
+      <h4>RNA composition <span class="help-beta">Beta</span></h4>
+      <p>Compare RNA families across sublibraries and spot abundant ribosomal RNA. For small RNA libraries, explore miRNAs and other classes by insert length.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Example RNA family distribution with 58% mRNA, 24% rRNA, 12% tRNA and 6% other RNA.">
+        <g transform="translate(20 19)">
+          <text y="14">mRNA</text><text y="45">rRNA</text><text y="76">tRNA</text><text y="107">Other</text>
+          <path d="M69 9H307M69 40H307M69 71H307M69 102H307" stroke="#e7eef6" stroke-width="15"/>
+          <g stroke-width="15"><path d="M69 9H207" stroke="#2878c8"/><path d="M69 40H126" stroke="#df7a14"/><path d="M69 71H98" stroke="#219357"/><path d="M69 102H83" stroke="#9356c0"/></g>
+          <g text-anchor="end"><text x="360" y="14">58%</text><text x="360" y="45">24%</text><text x="360" y="76">12%</text><text x="360" y="107">6%</text></g>
+        </g>
+      </svg>
+    </article>
+    <article>
+      <h4>Single-cell RNA-seq <span class="help-beta">Beta</span></h4>
+      <p>See which library chemistry best matches your reads. Check barcode and UMI recovery, then compare observed UMI counts across barcodes.</p>
+      <svg viewBox="0 0 400 150" role="img" aria-label="Example single-cell library with a cell barcode, UMI and cDNA. The barcode rank plot orders barcodes from most to fewest observed UMIs.">
+        <rect x="20" y="14" width="124" height="27" rx="3" fill="#285e9e"/>
+        <rect x="146" y="14" width="66" height="27" rx="3" fill="#9356c0"/>
+        <rect x="214" y="14" width="166" height="27" rx="3" fill="#219357"/>
+        <g fill="white" text-anchor="middle" font-weight="600">
+          <text x="82" y="32">Cell barcode</text><text x="179" y="32">UMI</text><text x="297" y="32">cDNA</text>
+        </g>
+        <text x="20" y="80">Observed</text><text x="20" y="99">UMIs</text>
+        <path d="M103 76H380M103 96H380" stroke="#dce5f0"/>
+        <path d="M103 54V116H380" stroke="#8598af" fill="none"/>
+        <path d="M107 59L118 63L136 65L151 69L171 70L195 74L217 76L236 81L248 88L258 98L274 104L301 108L333 110L378 111" stroke="#2878c8" stroke-width="2.6" stroke-linejoin="round" fill="none"/>
+        <text x="241" y="137" text-anchor="middle">Barcode rank</text>
+      </svg>
+    </article>
+  </div>
+</section>
 <section class="panel help-section" id="quick-start"><h2>Try an example</h2><p>Load a complete small library into the submission form. Its reference genome and assay are selected for you; library structure stays in Auto mode. Review the settings, optionally add an email for notification, confirm the data policy, and select <strong>Start analysis</strong>.</p>
 <div class="help-examples"><div><h3>HL240 · Chromatin</h3><p>hg38 · U2OS cell line · 2,936 reads</p><p><a class="button secondary" href="/?example=HL240">Load example</a> <a href="/example-inputs/HL240.fastq.gz" download>Download FASTQ.gz</a> · <a href="/example/samples/HL240.html">View report</a></p></div><div><h3>HL120 · Micro-C</h3><p>dm6 · fruit fly · 4,799 reads</p><p><a class="button secondary" href="/?example=HL120">Load example</a> <a href="/example-inputs/HL120.fastq.gz" download>Download FASTQ.gz</a> · <a href="/example/samples/HL120.html">View report</a></p></div></div>
 <p class="field-note">These research examples contain no patient samples. The downloads retain the reads used for the saved reports. Updated software, reference resources or settings can produce different values when you rerun them.</p></section>
@@ -25,7 +163,7 @@
 <dt>Micro-C contacts</dt><dd>Use the contact funnel and pairtools plots to see how many candidates remain after mapping and filtering. Cis/trans proportions, contact-distance profiles, ligation evidence and MNase-related sizes describe different stages of the library. A percentage based on few retained contacts can be unstable.</dd>
 <dt>RNA and CLIP beta</dt><dd>RNA composition and alignment summaries describe recovered library molecules. Strand bias is inferred in the physical adapter orientation; protocol identity and antibody specificity are not inferred. Very short inserts, repetitive RNA and shallow sampling can leave results ambiguous. When multiple RNA/CLIP task links are open together, their gene-count profiles are compared in your browser only if the assay, genome assembly and annotation match. Shallow or constant profiles are left unscored; similarity does not establish replicate identity. CLIP endpoint and UMI evidence are descriptive; these reports do not establish binding sites or enrichment without appropriate controls. For RNA/CLIP, the optional DNA-based screens are enabled when a prepared panel is available.</dd>
 <dt>Sublibraries and QC flags</dt><dd>Compare each sublibrary's usable-read count as well as its rates. Colored flags use configured reference cutoffs; they do not certify experimental success or failure. Very shallow samples may support only descriptive results.</dd></dl><p>Open the <a href="/example/samples/HL240.html">Chromatin report</a> or <a href="/example/samples/HL120.html">Micro-C report</a> to explore the same plots and controls available in a new result. Download the report bundle to keep a local copy of its pages, figures and tables.</p></section>
-<section class="panel help-section" id="limits"><h2>Limits, delivery and privacy</h2><p>The public service currently accepts up to <strong>16 files per submission</strong>, <strong>50 MB per file</strong>, <strong>250 MB after gzip expansion</strong>, and <strong>250,000 reads per file</strong>. The upload form displays the current server limits. Larger inputs can be analyzed with the <a href="https://github.com/Shall-We-Dance/ONT-LibQC">local pipeline</a>.</p><p>Cookies are not required to submit files, view reports or download results. Save the private task link as soon as it appears. It shows queued, running, finished or failed status and allows you to return later. Email is optional. If you provide an address, one summary email is sent after all files in a submission have finished processing. Without email, save your private task links to collect your results; lost links cannot be recovered here. Anyone with a private link can access that task; share it only with people you trust.</p><p>Uploaded reads and calculation files are removed after processing. Reports are retained for <strong>30 days</strong>, unless you delete them earlier. Download what you need before expiry. Deletion is permanent.</p><p>Submit only sequencing files you are permitted to process. Do not upload human patient data, including de-identified patient data, or other sensitive personal data.</p></section>
+<section class="panel help-section" id="limits"><h2>Limits, delivery and privacy</h2><p>The public service currently accepts up to <strong>16 files per submission</strong>, <strong>50 MB per file</strong>, <strong>250 MB after gzip expansion</strong>, and <strong>250,000 reads per file</strong>. The upload form displays the current server limits. Larger inputs can be analyzed with the <a href="https://github.com/Shall-We-Dance/ONT-LibQC">local pipeline</a>.</p><p>Cookies are not required to submit files, view reports or download results. Save the private task link as soon as it appears. It shows queued, running, finished or failed status and allows you to return later. Email is optional. If you provide an address, one summary email is sent after all files in a submission have finished processing. Without email, save your private task links to collect your results; lost links cannot be recovered here. Anyone with a private link can access that task; share it only with people you trust.</p><p>Uploaded reads and calculation files are removed after processing. Reports are retained for <strong>180 days</strong>, unless you delete them earlier. Download what you need before expiry. Deletion is permanent.</p><p>Submit only sequencing files you are permitted to process. Do not upload human patient data, including de-identified patient data, or other sensitive personal data.</p></section>
 <section class="panel help-section" id="troubleshooting"><h2>Common problems</h2><dl class="help-definitions">
 <dt>My provider sent POD5 or FAST5 files. Which file should I upload?</dt><dd>Ask your provider for the basecalled FASTQ. If you do your own basecalling, export the reads as FASTQ and upload that file.</dd>
 <dt>Do I need to split a pooled library before uploading?</dt><dd>Upload the pooled FASTQ as one file. Leave library structure on <strong>Auto</strong> to let ONT-LibQC identify sublibraries from their physical i5/i7 index pairs.</dd>
@@ -36,7 +174,11 @@
 <dt>A report link has expired or is incomplete</dt><dd>Reopen the full private task link from your email or saved links. It provides fresh access to the report and downloads while the report is retained. A temporary figure or report URL is not a replacement for that private task link.</dd>
 <dt>A figure did not load</dt><dd>Reload the report after a short wait. You can also open the figure directly or use the downloaded report bundle. If the problem persists, contact us with the sample name and the failed figure, without posting private links publicly.</dd>
 <dt>Expired task or missing access key</dt><dd>An expired task may have reached the retention limit or been manually deleted. A report URL alone does not always include its access key; use the complete private task link from your email or saved links.</dd>
-<dt>No email received</dt><dd>If you left the optional email field blank, no email will be sent. If you provided an address, check spam and wait for all files in the submission to finish. The saved private task link remains the direct way to check status and retrieve available reports.</dd></dl><p>For help, email <a href="mailto:hl2522@cornell.edu">hl2522@cornell.edu</a> or use <a href="https://github.com/Shall-We-Dance/ONT-LibQC/issues">GitHub Issues</a>. Do not post private task links or sequencing data in a public issue.</p></section>
+<dt>No email received</dt><dd>If you left the optional email field blank, no email will be sent. If you provided an address, check spam and wait for all files in the submission to finish. The saved private task link remains the direct way to check status and retrieve available reports.</dd></dl></section>
+<section class="panel help-section" id="contact" aria-labelledby="contact-heading">
+  <h2 id="contact-heading">Contact</h2>
+  <p>Have a question or found a bug? Email <a href="mailto:hl2522@cornell.edu">hl2522@cornell.edu</a> or <a href="https://github.com/Shall-We-Dance/ONT-LibQC/issues">open an issue on GitHub</a>.</p>
+</section>
 <section class="panel help-section" id="cite" aria-labelledby="cite-heading">
 <div class="citation-heading"><h2 id="cite-heading">Cite ONT-LibQC</h2></div>
 <p id="citation-text" class="citation-text" tabindex="-1">Liu, H., &amp; Kim, J. J. (2026). <i>ONT-LibQC: rapid quality control of chromatin assay libraries using shallow nanopore sequencing.</i> bioRxiv [Preprint]. <a href="https://doi.org/10.64898/2026.10.19.760194" target="_blank" rel="noopener noreferrer">https://doi.org/10.64898/2026.10.19.760194</a></p>

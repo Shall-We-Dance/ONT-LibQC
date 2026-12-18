@@ -201,6 +201,20 @@ with tempfile.TemporaryDirectory() as directory:
                                 expect(selected).to_have_css('color', accent_rgb, timeout=3000)
                                 assert selected.evaluate('(link) => getComputedStyle(link).fontWeight')=='600'
                             if route=='/help':
+                                cards = page.locator('#uses article')
+                                assert page.locator('#uses .help-group').all_text_contents() == [
+                                    'General library QC', 'Assay-specific QC']
+                                assert page.locator('#uses .help-uses').evaluate_all(
+                                    "groups => groups.map(group => group.querySelectorAll('article').length)") == [4, 4]
+                                assert cards.evaluate_all("""items => items.every(item => {
+                                    const svg = item.querySelector('svg[role="img"][aria-label]');
+                                    if (!svg || !item.querySelector('h4') || !svg.clientWidth) return false;
+                                    const box = svg.getBoundingClientRect();
+                                    return [...svg.querySelectorAll('text')].every(text => {
+                                        const rect = text.getBoundingClientRect();
+                                        return rect.left >= box.left && rect.right <= box.right;
+                                    });
+                                })""")
                                 check_citation(page)
                             page.screenshot(path=str(OUTPUT/(route.strip('/').replace('/','-')+f'-{engine}-{width}.png')))
                         assert not failures, failures

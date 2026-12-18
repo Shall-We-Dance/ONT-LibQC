@@ -2496,6 +2496,61 @@ button.structure-block:hover {
   overflow-wrap: anywhere;
 }
 
+.help-uses {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  gap: 16px;
+}
+
+.help-uses article {
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  break-inside: avoid;
+}
+
+.help-section .help-group {
+  font-size: 18px;
+  margin: 24px 0 12px;
+}
+
+.help-uses h4 {
+  font-size: 16px;
+  font-weight: 550;
+  margin: 0 0 8px;
+  color: var(--deep);
+}
+
+.help-beta {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.help-uses p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.help-uses svg {
+  width: 100%;
+  margin-top: auto;
+  background: var(--wash);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  fill: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 540px) {
+  #uses.help-section {padding: 14px}
+  .help-uses article {padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0}
+  .help-uses svg {font-size: 15px}
+}
+
 .help-examples {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
