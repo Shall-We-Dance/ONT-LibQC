@@ -1,9 +1,11 @@
 """Pure metric formatting and report presentation resources."""
 import html
+import json
 from pathlib import Path
 from qc_definitions import profile as metric_profile
 from qc_reference_guide import context as reference_context
 from report_library_structure import family_label
+from report_palette import WIDE_SCOPES, scope_color
 
 def call_color(call):
     call = call or ""
@@ -157,6 +159,8 @@ def is_percent_metric(key, ranges):
 def display_value(key, value, ranges):
     if value == "inconclusive_low_yield":
         return "Low depth"
+    if key in {"sequencing_yield_call", "adapter_dimer_call"} and isinstance(value, str):
+        return value.replace("_", " ").capitalize()
     if key == "adapter_family" and value is not None:
         return family_label(value)
     if key == "mycoplasma_status" and value == "NOT_DETECTED_AT_THIS_DEPTH":
@@ -384,10 +388,10 @@ def call_class(call):
     return "red"
 
 
-def traffic_html(scope, ranges=None, assay=None):
+def traffic_calls(scope, ranges=None, assay=None):
+    """The two headline calls of one scope: (name, call, tooltip) for sequencing and library quality."""
     ranges=DEFAULT_REFERENCE_RANGES if ranges is None else ranges
     assay=assay or scope.get("assay")
-    label=scope.get("scope_name",scope.get("scope_id","Total"))
     seq_call=scope.get("sequencing_yield_call")
     shape_keys=["adapter_dimer_rate","primary_mapping_rate"]
     if assay == "chromatin":
@@ -407,8 +411,55 @@ def traffic_html(scope, ranges=None, assay=None):
              for k in shape_keys if scope.get(k) is not None and ranges.get(k) and metric_light_class(k,scope[k],ranges) in {"red", "amber"}]
     quality_tip+=" Not a biological enrichment or ligation success certificate."
     if flagged: quality_tip+=" "+" ".join(flagged)
-    items=[("Sequencing",seq_call,"Yield screen; inspect read quality and molecule recovery below."),("Library quality",shape_call,quality_tip)]
-    return f"<section class='scope-card'><h3>{html.escape(label)}</h3>"+''.join(f"<div class='traffic' title='{html.escape(tip,quote=True)}'><span class='light {call_class(v)}'></span><b>{html.escape(k)}</b><em>{html.escape(display_value(k, v, ranges).replace('_',' ').capitalize())}</em></div>" for k,v,tip in items)+"</section>"
+    return [("Sequencing",seq_call,"Yield screen; inspect read quality and molecule recovery below."),("Library quality",shape_call,quality_tip)]
+
+
+def call_label(key, value, ranges):
+    return display_value(key, value, ranges).replace('_',' ').capitalize()
+
+
+def library_key(scope):
+    library = scope.get("scope_id", "")
+    if not library or library == "total":
+        return ""
+    return f"<i class='library-key' aria-hidden='true' style='background:{scope_color(library)}'></i>"
+
+
+def traffic_html(scope, ranges=None, assay=None):
+    ranges=DEFAULT_REFERENCE_RANGES if ranges is None else ranges
+    label=scope.get("scope_name",scope.get("scope_id","Total"))
+    items=traffic_calls(scope, ranges, assay)
+    return f"<section class='scope-card'><h3>{library_key(scope)}{html.escape(label)}</h3>"+''.join(f"<div class='traffic' title='{html.escape(tip,quote=True)}'><span class='light {call_class(v)}'></span><b>{html.escape(k)}</b><em>{html.escape(call_label(k, v, ranges))}</em></div>" for k,v,tip in items)+"</section>"
+
+
+def traffic_overview_html(scopes, ranges=None, assay=None):
+    """Headline status. A card per scope for a few sublibraries; for many, the total and one summary of the rest."""
+    ranges=DEFAULT_REFERENCE_RANGES if ranges is None else ranges
+    sublibraries = scopes[1:]
+    if len(sublibraries) <= WIDE_SCOPES:
+        single = " traffic-single" if not sublibraries else ""
+        return f"<div class='traffic-grid{single}'>" + ''.join(traffic_html(scope, ranges, assay) for scope in scopes) + "</div>"
+    order = {"red": 0, "amber": 1, "gray": 2, "green": 3}
+    calls = [(scope.get("scope_name", scope.get("scope_id")), traffic_calls(scope, ranges, assay)) for scope in sublibraries]
+    summary = []
+    for position, check in enumerate(("Sequencing", "Library quality")):
+        counts = {}
+        for _, items in calls:
+            _, value, _ = items[position]
+            key = (call_class(value), call_label(check, value, ranges))
+            counts[key] = counts.get(key, 0) + 1
+        chips = ''.join(f"<span class='traffic-count'><span class='light {light}'></span>{n:,} {html.escape(text.lower())}</span>"
+                        for (light, text), n in sorted(counts.items(), key=lambda item: (order[item[0][0]], -item[1])))
+        summary.append(f"<div class='traffic traffic-tally'><b>{check}</b><em class='traffic-counts'>{chips}</em></div>")
+    rows = ''.join(
+        "<tr><th scope='row'>" + html.escape(str(name)) + "</th>" + ''.join(
+            f"<td title='{html.escape(tip, quote=True)}'><span class='light {call_class(value)}'></span>{html.escape(call_label(check, value, ranges))}</td>"
+            for check, value, tip in items) + "</tr>" for name, items in calls)
+    detail = ("<details class='traffic-all'><summary>Status of each sublibrary</summary><div class='traffic-table-scroll'>"
+              "<table><thead><tr><th scope='col'>Sublibrary</th><th scope='col'>Sequencing</th><th scope='col'>Library quality</th></tr></thead>"
+              f"<tbody>{rows}</tbody></table></div></details>")
+    return ("<div class='traffic-grid traffic-summary'>" + traffic_html(scopes[0], ranges, assay)
+            + f"<section class='scope-card'><h3>{len(sublibraries):,} sublibraries</h3>" + ''.join(summary) + detail + "</section></div>")
 
 
 def metric_reading_html(rendered, light, state, note=None):
@@ -424,7 +475,7 @@ def metric_reading_html(rendered, light, state, note=None):
             f"{marker}<span>{html.escape(value)}</span></div>{annotation}</div>")
 
 
-def scoped_value_html(key, value, ranges, descriptive=False):
+def scoped_value_html(key, value, ranges, descriptive=False, note=None):
     rendered = display_value(key, value, ranges)
     light = "gray" if descriptive else metric_light_class(key, value, ranges)
     if value == "NOT_CONFIGURED":
@@ -445,7 +496,7 @@ def scoped_value_html(key, value, ranges, descriptive=False):
         state = "Candidate foreign-sequence evidence; intentional spike-in requires experimental metadata" if str(value) in {"CANDIDATE_SIGNAL", "TRACE"} else "No candidate signal at this depth" if value == "NOT_DETECTED" else "Reference screening result; experimental spike-in intent cannot be inferred"
     else:
         state = {"green":"Within range", "amber":"Borderline", "red":"Outside range", "gray":"Descriptive only"}[light]
-    return metric_reading_html(rendered, light, state)
+    return metric_reading_html(rendered, light, state, note)
 
 
 
@@ -510,7 +561,8 @@ def contact_filter_details_html(scopes):
             "same_fragment_filter_pass_rate", "contact_deduplication_retention", "cis_contacts",
             "trans_contacts", "long_range_cis_contacts", "long_range_within_cis_fraction",
             "cis_lt1kb", "cis_1_10kb", "cis_10_100kb", "cis_ge100kb"]
-    table = scoped_table_html(scopes, keys, {}, leading_rows=contact_ratio_detail_rows(scopes))
+    leading = [(METRIC_META[key][0], lambda scope, key=key: contact_ratio_detail_cell(scope, key)) for key in CONTACT_RATIOS]
+    table = scoped_table_html(scopes, keys, {}, leading_rows=contact_ratio_detail_rows(scopes), leading=leading)
     return "<details class='metric-group'><summary>Contact counts and filtering details</summary>" + table + "</details>"
 
 
@@ -540,7 +592,9 @@ def scope_metric_cell(scope, key, ranges):
         return f"<td>{metric_reading_html(label, missing_light, reason)}</td>"
     descriptive = ((key == 'complete_read_rate' and scope.get('scope_id') != 'total')
                    or (key == 'adapter_dimer_rate' and str(scope.get('adapter_dimer_call', '')).startswith('inconclusive')))
-    return f"<td>{scoped_value_html(key, value, ranges, descriptive)}</td>"
+    # A sublibrary's value is its share of all sample reads, not a reconstruction rate: say so in the cell.
+    note = 'share of all reads' if key == 'complete_read_rate' and scope.get('scope_id') != 'total' else None
+    return f"<td>{scoped_value_html(key, value, ranges, descriptive, note)}</td>"
 
 def metric_reference_cell(key, ranges, scope):
     interval = html.escape(reference_interval_text(key, ranges, scope))
@@ -563,15 +617,77 @@ def metric_reference_cell(key, ranges, scope):
 def scoped_metric_rows(scopes, keys, ranges):
     rows=[]
     for key in keys:
-        label,desc=METRIC_META.get(key,(key,f"Pipeline QC metric: {key}."))
         reference = metric_reference_cell(key, ranges, scopes[0] if scopes else None)
         cells=''.join(scope_metric_cell(x, key, ranges) for x in scopes)
-        rows.append(f"<tr><td><span class='metric-tip' tabindex='0' data-tip='{html.escape(desc,quote=True)}'>{html.escape(label)} <b>ⓘ</b></span></td>{cells}{reference}</tr>")
+        rows.append(f"<tr><td>{metric_heading(key)}</td>{cells}{reference}</tr>")
     return ''.join(rows)
 
 
-def scoped_table_html(scopes, keys, ranges, *, leading_rows=""):
+MATRIX_LABELS = {
+    "sequencing_yield_call": "Yield QC", "mean_read_q": "Mean Q",
+    "raw_median_bp": "Median read", "raw_n50_bp": "Read N50",
+    "complete_read_rate": "Reconstruction",
+    "scope_unit_fraction": "Unit share", "adapter_dimer_call": "Dimer QC",
+    "adapter_dimer_rate": "Dimer rate", "insert_median_bp": "Median insert",
+    "outer_complete_unit_rate": "Both handles", "index_assignment_rate": "Index assigned",
+    "primary_mapping_rate": "Primary mapping", "outer_complete_units": "Both handles",
+    "index_ambiguous_fraction": "Ambiguous index", "index_unassigned_fraction": "Unassigned index",
+    "unreconstructed_probable_dimer_reads": "Possible dimers",
+    "collision_oe": "Collision O/E", "collision_observed_pairs": "Observed pairs",
+    "collision_null_expected_pairs": "Expected pairs", "collision_contributing_molecules": "Molecules",
+    "usable_fragment_rate": "Usable rate", "mitochondrial_fraction": "Mitochondrial",
+    "mycoplasma_status": "Mycoplasma", "mycoplasma_screened_reads": "Screened inserts",
+    "mycoplasma_qualifying_reads": "Positive inserts", "mycoplasma_qualifying_loci": "Positive loci",
+    "mycoplasma_qualifying_fraction": "Positive fraction",
+}
+
+
+def metric_heading(key, *, compact=False):
+    label,desc=METRIC_META.get(key,(key,f"Pipeline QC metric: {key}."))
+    spacer = "&#160;" if compact else " "
+    if compact and key in MATRIX_LABELS:
+        desc = f"{label} — {desc}"
+        label = MATRIX_LABELS[key]
+    return f"<span class='metric-tip' tabindex='0' data-tip='{html.escape(desc,quote=True)}'>{html.escape(label)}{spacer}<b>ⓘ</b></span>"
+
+
+def table_label_script(libraries):
+    entries = [(s['scope_id'], s.get('scope_name'), scope_color(s['scope_id'])) for s in libraries]
+    if not entries:
+        return ''
+    catalog = html.escape(json.dumps(entries), quote=True)
+    script = Path(__file__).with_name('report_table_labels.js').read_text()
+    return f'<script data-libraries="{catalog}">{script}</script>'
+
+
+def scoped_matrix_html(scopes, keys, ranges, leading=()):
+    """One row per scope and one column per metric. ``leading`` is (title, cell(scope)) pairs shown first."""
+    head = ''.join(f"<th scope='col'>{html.escape(title)}</th>" for title, _ in leading)
+    # A sublibrary's reconstruction value is its share of all reads; say it once in the heading, not in every cell.
+    share_note = "<small class='metric-note'>share of all reads</small>"
+    hints = {'complete_read_rate': '<small>Libs · share of all reads</small>'} if len(scopes) > 1 else {}
+    head += ''.join(f"<th scope='col'>{metric_heading(key, compact=True)}{hints.get(key, '')}</th>" for key in keys)
+    reference = ''.join("<td class='reference-interval'>—</td>" for _ in leading)
+    reference += ''.join(metric_reference_cell(key, ranges, scopes[0] if scopes else None) for key in keys)
+    rows = []
+    for scope in scopes:
+        name = html.escape(str(scope.get('scope_name', scope.get('scope_id', 'Total'))))
+        cells = ''.join(cell(scope) for _, cell in leading) + ''.join(scope_metric_cell(scope, key, ranges) for key in keys)
+        # Hundreds of cell tooltips must not become keyboard stops; the column headings carry the definitions.
+        cells = cells.replace(" tabindex='0'", "").replace(share_note, "")
+        library = scope.get('scope_id', 'total')
+        attrs = " class='matrix-total'" if library == 'total' else f" style='--library-color:{scope_color(library)}'"
+        rows.append(f"<tr{attrs}><th scope='row'>{name}</th>{cells}</tr>")
+    # Its own class: the row-per-metric rules of .qc-metrics do not apply to this orientation.
+    return ("<div class='table-scroll matrix-scroll' tabindex='0' aria-label='QC metrics by library; scroll for more rows and columns'>"
+            f"<table class='qc-matrix'><thead><tr><th scope='col'>Library</th>{head}</tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody>"
+            f"<tfoot><tr class='matrix-reference'><th scope='row'>Reference</th>{reference}</tr></tfoot></table></div>")
+
+
+def scoped_table_html(scopes, keys, ranges, *, leading_rows="", leading=()):
+    if len(scopes) - 1 > WIDE_SCOPES:
+        return scoped_matrix_html(scopes, keys, ranges, leading)
     heads=''.join(f"<th>{html.escape(x.get('scope_name',x.get('scope_id','Total')))}</th>" for x in scopes)
-    return f"<div class='table-scroll' tabindex='0' aria-label='QC metrics; scroll horizontally for additional columns'><table class='qc-metrics'><tr><th>Metric</th>{heads}<th>Reference</th></tr>{leading_rows}{scoped_metric_rows(scopes, keys, ranges)}</table></div>"
-
-
+    single = " qc-single" if len(scopes) == 1 else ""
+    return f"<div class='table-scroll' tabindex='0' aria-label='QC metrics; scroll horizontally for additional columns'><table class='qc-metrics{single}'><tr><th>Metric</th>{heads}<th>Reference</th></tr>{leading_rows}{scoped_metric_rows(scopes, keys, ranges)}</table></div>"

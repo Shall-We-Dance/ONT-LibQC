@@ -16,7 +16,6 @@
   color: var(--ink);
   background: var(--wash);
   scroll-behavior: smooth;
-  scroll-padding-top: 85px;
 }
 
 body {
@@ -1985,6 +1984,11 @@ code {
   overflow: hidden;
 }
 
+/* 2px surface gap between evidence segments, without changing their widths. */
+.rna-bar-track span + span {
+  box-shadow: inset 2px 0 0 #fff;
+}
+
 .rna-bar-value {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2000,6 +2004,10 @@ code {
   gap: 10px 22px;
   font-size: 12px;
   color: #526579;
+}
+
+.rna-source-legend .rna-source-group {
+  font-weight: 600;
 }
 
 .rna-source-legend i {
@@ -2651,4 +2659,198 @@ code {
     border-radius: 0;
   }
 
+}
+
+/* Index sequences stay on one line; the table scrolls sideways instead of stacking letters. */
+.pair-table code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Up to six status cards share one row on wide screens instead of leaving one alone. */
+@media screen and (min-width:1100px) {
+  .traffic-grid {
+    grid-template-columns: repeat(auto-fit,minmax(200px,1fr));
+  }
+}
+
+
+
+/* One fold for the cards of many sublibraries, so a long list does not push the rest of the page away. */
+.scope-group{margin:12px 0 0;border:1px solid var(--line);border-radius:8px;background:#fff}
+.scope-group>summary{padding:13px 16px;font-weight:600;color:var(--deep);cursor:pointer}
+.scope-group>summary small{font-weight:400;color:var(--muted);margin-left:12px}
+.scope-group>.profile-detail{margin:0 12px 10px}
+.scope-group[open]>summary{margin-bottom:2px}
+@media(max-width:700px){.scope-group>summary small{display:block;margin:5px 0 0}}
+@media print{.scope-group{border:0}.scope-group>summary{padding:2mm 0}.scope-group>.profile-detail{margin:0 0 3mm}}
+
+/* ---- Layout that adapts to the number of sublibraries -------------------------------------------- */
+/* Status: a single library keeps a compact card; many sublibraries get the total and one summary. */
+.traffic-grid.traffic-single .scope-card{max-width:560px}
+.traffic-grid.traffic-summary{grid-template-columns:minmax(240px,1fr) minmax(0,2fr)}
+.traffic.traffic-tally{display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
+.traffic-tally b{flex:none}
+.traffic-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px;max-width:none;text-align:left}
+.traffic-count{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.traffic-all{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.traffic-all>summary{cursor:pointer;color:var(--blue,#2a6cbd);font-size:13px;font-weight:600}
+.traffic-table-scroll{overflow-x:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.traffic-table-scroll table{width:100%;min-width:0;margin:0;border:0;border-collapse:separate;border-spacing:0;font-size:13px}
+.traffic-table-scroll :is(th,td){padding:6px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid #eef2f6}
+.traffic-table-scroll thead th{position:sticky;top:0;background:#f5f7fa;z-index:1}
+.traffic-table-scroll td .light{display:inline-block;margin-right:7px}
+.traffic-table-scroll tbody th{font-weight:500}
+@media(max-width:760px){.traffic-grid.traffic-summary{grid-template-columns:minmax(0,1fr)}.traffic-counts{justify-content:flex-start}}
+
+/* Metric tables with one library per row are shown whole; on a narrow screen they scroll sideways and the names stay in view. */
+.table-scroll.matrix-scroll{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
+.table-scroll table.qc-matrix{width:100%;min-width:0;max-width:none;margin:0;border:0;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.table-scroll .qc-matrix :is(th,td){padding:8px 7px;text-align:right;white-space:nowrap;font-size:13px;line-height:1.4;border:0;border-bottom:1px solid #eef2f6;min-width:0;max-width:none;width:auto;background:#fff}
+.table-scroll .qc-matrix thead th{position:sticky;top:0;z-index:2;background:#f5f7fa;white-space:normal;vertical-align:middle;min-width:0;max-width:12em;text-wrap:balance;font-size:12px;border-bottom:1px solid var(--line)}
+.table-scroll .qc-matrix :is(thead th:first-child,tbody th,tfoot th){position:sticky;left:0;z-index:1;text-align:left;font-weight:500;min-width:7.5em;max-width:12em;white-space:normal;overflow-wrap:anywhere;box-shadow:1px 0 0 #e3e9f0}
+.table-scroll .qc-matrix thead th:first-child{z-index:3}
+.table-scroll .qc-matrix tr.matrix-total :is(th,td){font-weight:600;background:#f8fafc}
+.table-scroll .qc-matrix tfoot :is(th,td){position:sticky;bottom:0;z-index:2;background:#f5f7fa;color:var(--muted);border-top:1px solid var(--line);border-bottom:0}
+.table-scroll .qc-matrix tfoot th{z-index:3}
+.qc-matrix .metric-cell,.qc-matrix .metric-reading{justify-content:flex-end;min-width:0}
+.qc-matrix tbody tr:hover :is(th,td){background:#f4f8fc}
+
+/* Identity: a long index table takes the full width below the identity card and is shown whole. */
+div.identity-panel.identity-stacked{grid-template-columns:minmax(0,1fr)}
+.identity-stacked .identity-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pair-table code{white-space:nowrap}
+.mode-badge.mode-neutral{background:#eef1f5;color:#44566a;border-color:#d6dde6}
+@media(max-width:760px){.identity-stacked .identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* A result with nothing to flag is one sentence; its table folds. */
+.screen-clear{display:flex;align-items:center;gap:9px;margin:4px 0 10px;font-weight:500}
+.screen-clear .light{flex-shrink:0}
+.library-sublibraries-fold>summary{cursor:pointer;padding:10px 0;font-weight:600;color:var(--blue,#2a6cbd)}
+.library-sublibraries-fold>summary small{margin-left:10px;font-weight:400;font-size:12px;color:var(--muted)}
+
+/* ---- Navigation ---------------------------------------------------------------------------------- */
+@media screen {
+  .report-nav a[aria-current] {
+    position: relative;
+    color: var(--deep);
+    font-weight: 600;
+  }
+
+  .report-nav a[aria-current]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 10px;
+    bottom: 0;
+    height: 2px;
+    background: var(--blue, #2a6cbd);
+    border-radius: 1px;
+    pointer-events: none;
+  }
+}
+/* The last link leaves the page; set it apart from the section links. */
+.report-nav a:not([href^='#']){margin-left:auto}
+.report-nav a:not([href^='#'])::after{content:'↗';margin-left:5px;font-size:.85em}
+@media screen and (max-width:700px){
+  /* One line that scrolls sideways and stays at the top, so sections remain reachable on a long page. */
+  .report-nav{position:sticky;top:0;z-index:20;flex-wrap:nowrap;overflow-x:auto;gap:2px;padding:8px 0;scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
+  .report-nav::-webkit-scrollbar{display:none}
+  .report-nav a{white-space:nowrap;flex-shrink:0;padding:7px 9px}
+  .report-nav a:not([href^='#']){margin-left:0;padding-right:30px}
+}
+
+/* ---- Phones -------------------------------------------------------------------------------------- */
+@media screen and (max-width:700px){
+  /* A single-library table shows metric, value and reference without scrolling. */
+  .table-scroll table.qc-single{min-width:0;width:100%;table-layout:auto}
+  .qc-single :is(th,td){white-space:normal;overflow-wrap:break-word}
+  .qc-metrics.qc-single :is(th,td):first-child{width:auto;min-width:0;max-width:none}
+  .qc-metrics.qc-single :is(th,td):last-child{min-width:0;max-width:none;width:27%}
+  .qc-single .metric-cell,.qc-single .reference-interval{min-width:0}
+  .qc-single td:nth-child(2){white-space:nowrap}
+  /* Wider tables scroll, with the row names held in place and a narrower first column. */
+  .table-scroll table:not(.qc-single):not(.qc-matrix) :is(th,td):first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 #e3e9f0;min-width:110px;width:110px;max-width:150px;white-space:normal}
+  .table-scroll table:not(.qc-single):not(.qc-matrix) tr:first-child th:first-child,.table-scroll thead th:first-child{background:#f5f7fa}
+  .table-scroll .qc-matrix :is(thead th:first-child,tbody th,tfoot th){min-width:7.5em;max-width:9.5em}
+  .pair-table{min-width:0}
+  .figure-link a,.size-profile-downloads a{display:inline-block;padding:7px 0}
+  summary{padding-top:7px;padding-bottom:7px}
+}
+@media print{
+  .table-scroll.matrix-scroll,.traffic-table-scroll{max-height:none;overflow:visible}
+  .qc-matrix{width:100%;table-layout:auto}
+  .table-scroll .qc-matrix :is(th,td),.table-scroll .qc-matrix thead th,.table-scroll .qc-matrix tfoot :is(th,td),
+  .table-scroll .qc-matrix :is(thead th:first-child,tbody th,tfoot th){position:static;white-space:normal;padding:1.2mm 1.5mm;font-size:7.5pt;box-shadow:none}
+  /* The reference row prints once, after the libraries, not at every page break. */
+  .qc-matrix tfoot{display:table-row-group}
+}
+
+/* ---- Notices, figures and type -------------------------------------------------------------------- */
+.report-alert{margin:16px 0 0;padding:12px 16px;border:1px solid #e5c98b;border-left:4px solid #c98a12;border-radius:8px;background:#fdf8ec;color:#4d3a12;font-size:14px;line-height:1.5}
+.report-alert strong{margin-right:6px}
+/* A figure is not stretched far past the size it was drawn for, so its lettering stays near the page's. */
+.rna-core figure.plot-card{max-width:780px}
+.microc-scope figure.plot-card>a,.microc-scope figure.plot-card>img{display:block;max-width:880px;margin-left:auto;margin-right:auto}
+.table-scroll table.qc-single{max-width:920px}
+/* One scale for headings inside cards, and one weight for every fold. */
+.report-section h3{font-size:16px}
+.report-section h4,.rna-core h4,.rna-scope>h4{font-size:14.5px}
+.report-section details>summary{font-weight:600}
+.report-footer details>summary{font-weight:400}
+/* Small grey labels meet 4.5:1 on their backgrounds. */
+.library-end,.library-connector{color:#5a6c78}
+.library-unresolved{font-size:11px;color:#51636e}
+.library-block strong,.library-block small{color:#4f626d}
+.identity-item small,.cutoff-note{color:#566878}
+.rna-bar-value small{color:#586a7c}
+.metric-tip b{font-size:12px}
+@media print{
+  .report-alert{break-inside:avoid;border-left-width:2mm;font-size:9pt;padding:2mm 3mm}
+  /* A heading stays with what it introduces, and a lone small figure does not take a page. */
+  h2,h3,h4{break-after:avoid;page-break-after:avoid}
+  h2+*,h3+*,h4+*{break-before:avoid;page-break-before:avoid}
+  .scope-group>summary,.small-rna>summary{break-after:avoid}
+}
+@media screen and (max-width:700px){
+  /* Two or three libraries: the metric, the total and the first library fit the screen; the rest scrolls. */
+  .table-scroll .qc-metrics:not(.qc-single) :is(th,td){padding:9px 8px}
+  .qc-metrics:not(.qc-single) .metric-cell{min-width:0}
+  .qc-metrics:not(.qc-single) :is(th,td):not(:first-child):not(:last-child){min-width:74px}
+  .qc-metrics:not(.qc-single) :is(th,td):last-child{min-width:112px}
+  .table-scroll table.qc-metrics:not(.qc-single){min-width:0}
+}
+.qc-matrix thead th small{display:block;margin-top:2px;font-weight:400;font-size:11px;color:var(--muted)}
+
+.library-key,
+.species-row[style] .mixture-label::before,
+:is(.qc-matrix,.region-matrix) tr[style] th[scope=row]::before{content:"";background:var(--library-color);display:inline-block;width:.72em;height:.72em;margin-right:.5em;border-radius:2px;print-color-adjust:exact}
+@media screen{
+  .scope-card h3{font-size:15px;color:#285e9e}
+  .traffic b,.traffic em{font-size:13px}
+  .traffic em{font-style:normal;font-variant-numeric:tabular-nums}
+  .traffic-grid .scope-card{border-radius:10px}
+  .table-scroll .qc-matrix tbody th{font-weight:550}
+  #species-composition>p{color:var(--muted);font-size:14px}
+}
+
+.table-scroll .qc-matrix tfoot td{white-space:normal;text-wrap:balance;font-size:12px}
+.table-scroll .qc-matrix thead .metric-tip{white-space:normal;display:inline}
+.report-section table [data-library-id] .scope-display-name{white-space:normal;overflow-wrap:anywhere}
+.report-section table [data-library-id]:has(.scope-display-name){white-space:normal!important;min-width:7em;max-width:13em}
+@media screen and (max-width:1150px){
+  .table-scroll .qc-matrix :is(th,td){padding:8px 5px}
+  .table-scroll .qc-matrix .metric-reading{font-size:13px;gap:5px}
+  .rna-comparison-scroll .rna-heat :is(th,td){padding:8px 5px}
+  .rna-comparison-scroll .rna-heat thead th{white-space:normal;overflow-wrap:normal}
+}
+@media screen and (min-width:701px) and (max-width:1150px){
+  .table-scroll table.qc-metrics:not(.qc-single){min-width:0}
+  .table-scroll .qc-metrics:not(.qc-single) :is(th,td){padding:9px 6px;font-size:13px;min-width:0}
+  .table-scroll .qc-metrics .metric-cell,.table-scroll .qc-metrics .metric-reading{min-width:0;font-size:13px}
+  .table-scroll .qc-metrics:not(.qc-single) :is(th,td):first-child{min-width:145px;width:20%}
+  .table-scroll .qc-metrics:not(.qc-single) :is(th,td):last-child{min-width:104px;width:14%}
+  .rna-comparison-scroll .rna-heat thead th{font-size:12px}
+  .table-scroll .qc-matrix:has(th:nth-child(10)) :is(th,td){padding-inline:3px;font-size:12px}
 }

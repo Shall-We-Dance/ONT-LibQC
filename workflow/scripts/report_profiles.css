@@ -1,5 +1,6 @@
 
-.profile-comparison-legend button{font:inherit;color:inherit;line-height:inherit;background:var(--legend-tint);border:1px solid var(--legend-border);border-radius:4px;padding:3px 6px;margin:-3px -6px;cursor:pointer;transition:opacity .15s ease,background .15s ease}
+.profile-comparison-legend button{font:inherit;color:inherit;line-height:inherit;background:var(--legend-tint);border:1px solid var(--legend-border);border-radius:4px;padding:3px 6px;margin:0;max-width:100%;overflow-wrap:anywhere;cursor:pointer;transition:opacity .15s ease,background .15s ease}
+.profile-comparison-legend li{min-width:0;max-width:100%}
 .profile-comparison-legend button.is-highlighted{background:var(--legend-active)}
 .profile-comparison-legend button:focus-visible{outline:2px solid #2a6cbd;outline-offset:3px}
 .profile-size-chart{position:relative}
@@ -23,8 +24,8 @@
 .profile-size-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin:12px 4.615% 8px 8.205%}
 .profile-size-heading h3{font:600 19px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0}
 .profile-size-heading p{font:13px/1.4 Arial,Helvetica,sans-serif;color:#576574;margin:3px 0 0}
-.profile-size-heading>.profile-comparison-legend{justify-content:flex-end;margin:0;gap:8px 18px}
-.profile-comparison-legend{display:flex;flex-wrap:wrap;gap:8px 22px;list-style:none;margin:8px 0 14px;padding:0;font-size:13px}
+.profile-size-heading>.profile-comparison-legend{justify-content:flex-end;margin:0;gap:8px}
+.profile-comparison-legend{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:8px 0 14px;padding:0;font-size:13px}
 .profile-comparison-legend i,.profile-detail summary i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .profile-comparison-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.43fr);gap:12px;align-items:stretch}
 .profile-comparison .plot-card{margin:0;min-width:0;padding:8px;border-radius:9px;display:flex;flex-direction:column}.profile-comparison img{display:block;width:100%;height:auto;min-height:0}
@@ -119,11 +120,29 @@
 }
 @media screen and (max-width:700px) {
   .microc-profiles .profile-comparison-grid .comparison-gel>a {height:205px}
-  .microc-comparison .plot-card {overflow-x:auto}
+  /* These figures keep a readable size and scroll sideways; the faded edge shows there is more. */
+  .microc-comparison .plot-card {overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
   .microc-comparison .plot-card>a {min-width:760px}
   .microc-scope .plots {grid-template-columns:minmax(0,1fr)}
 }
 @media print {
   .microc-comparison .plot-card {break-inside:avoid}
   .microc-heading a {display:none}
+}
+/* Region and family tables are a pair: equal height, whole-word row labels. */
+.profile-genomic-grid.rna-distributions{align-items:stretch}
+.rna-composition-card .figure-link{margin:6px 8px 2px;font-size:12px;text-align:right}
+/* Four libraries read as two rows of two, not three and one. */
+.rna-profile-panels>div:has(>figure:nth-child(4):last-child){grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+/* Many sublibraries: the region table and the metaplot fold each take the full width. */
+.profile-genomic-grid.profile-genomic-wide{grid-template-columns:minmax(0,1fr)}
+.profile-genomic-wide .region-matrix{margin:0;padding:8px}
+.profile-genomic-wide .metaplot-fold{margin:0}
+.profile-genomic-wide .metaplot-fold .plot-card{margin:0 12px 8px}
+.profile-genomic-wide .metaplot-fold .comparison-note{margin:4px 16px 10px}
+
+@media screen{
+  .many-traces:not(.has-selection) .profile-size-peak,
+  .many-traces .profile-size-peak.is-dimmed{visibility:hidden}
+  .comparison-size:has(.many-traces) .profile-comparison-legend{justify-content:flex-start}
 }

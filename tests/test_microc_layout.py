@@ -176,7 +176,8 @@ class MicrocLayoutTests(unittest.TestCase):
                 for n in disclosures:
                     sid = n['attrs'].get('data-scope', 'total')
                     self.assertIn(f'test.{sid}.single_block.svg', parsed.fragment(n))
-                    self.assertEqual('open' in n['attrs'], len(ids) == 1)
+                    # Every detail block starts folded: the summary panels above already show these figures.
+                    self.assertNotIn('open', n['attrs'])
                 self.assertIn("href='../assets/test.microc_qc.svg' download", page)
                 self.assertNotIn('test.mnase.json', page)
                 combined = ET.parse(assets / 'test.microc_qc.svg')

@@ -5,10 +5,9 @@ import xml.etree.ElementTree as ET
 import html
 import math
 from pathlib import Path
-from urllib.parse import quote
 import re
 
-from report_palette import scope_color
+from report_palette import WIDE_SCOPES, scope_color
 from report_svg import svg_start, text
 from report_regions import REGION_ROWS, REGION_LEGEND, region_track, region_percent
 from report_profile_band import read_profile_band
@@ -186,7 +185,7 @@ def virtual_lanes(series, *, compact=False):
     return ''.join(svg)
 
 
-def _gene_panel(series):
+def _gene_panel(series, legend=True):
     rows = [row for row in series if row.get('gene')]
     if not rows: return None
     labels, bins, _ = rows[0]['gene']
@@ -227,13 +226,27 @@ def _gene_panel(series):
         svg.append(polyline([x(b) for b in bins], [y(v) for v in row['gene'][2]], row['color'], row['id']).replace("stroke-width='2'", "stroke-width='2.4' clip-path='url(#profile-frame)'"))
     svg.append(f"<rect x='{left}' y='{top}' width='{right-left}' height='{bottom-top}' fill='none' stroke='#202b36' stroke-width='1.2'/>")
     svg.append("<text x='22' y='201' transform='rotate(-90 22 201)' text-anchor='middle' font-size='15' fill='#202b36'>CPM-normalized signal</text>")
-    for i, row in enumerate(rows):
+    for i, row in enumerate(rows if legend else []):
         count = min(8, len(rows) - (i//8)*8);gap = 86
         lx = (820-gap*count)/2 + gap*(i%8);ly = 417 + 24*(i//8)
         svg += [f"<line x1='{lx}' x2='{lx+20}' y1='{ly}' y2='{ly}' stroke='{row['color']}' stroke-width='2.4'/>", text(lx+27, ly+4, row['id'], 'start', 13, '#202b36')]
     svg.append('</svg>')
     return ''.join(svg)
 
+
+
+def total_gene_profile_svg(profile_tsv, profile_json):
+    """The whole-library TSS–TES profile drawn like the other report figures, from the saved numbers.
+
+    deepTools draws the same curve with its own fonts, frame and legend. Returns None when the numbers are missing.
+    """
+    gene = read_gene_profile(profile_tsv)
+    if gene is None:
+        return None
+    band = None
+    if Path(profile_json).is_file():
+        gene, band = read_numeric_profile(profile_json, gene)
+    return _gene_panel([dict(id='total', label='Total library', color=scope_color('total'), gene=gene, band=band)], legend=False)
 
 
 def gene_comparison(series):
@@ -296,53 +309,43 @@ def region_comparison(series):
     svg.append('</svg>')
     return ''.join(svg)
 
-def rna_region_comparison(series, metrics):
-    from rna_report import REGION_LABELS
-    group_height = 30 + 24 * len(series)
-    height = 92 + len(REGION_LABELS) * group_height
-    svg = svg_start(760, height, 'RNA region distribution')
-    svg.extend([text(590, 55, 'Matched bases', 'end', 13), text(737, 55, 'Fraction', 'end', 13)])
-    for i, (key, label) in enumerate(REGION_LABELS.items()):
-        top = 80 + i * group_height
-        svg.append(text(24, top, label, 'start', 15, '#203040'))
-        for j, row in enumerate(series):
-            y = top + 20 + 24 * j
-            scope = metrics.get(row['id'], {})
-            counts = scope.get('region_bases')
-            total = scope.get('region_denominator_bases')
-            count = counts.get(key, 0) if counts is not None else None
-            fraction = count / total if total and count is not None else None
-            svg.append(text(28, y + 4, row['id'], 'start', 13, '#34495e'))
-            svg.append(region_track(fraction, None, row['color'], 110, y, 290))
-            svg.append(text(590, y + 4, '—' if count is None else f'{count:,}', 'end', 14))
-            svg.append(text(737, y + 4, region_percent(fraction), 'end', 14))
-    svg.append(text(24, height - 12, 'Fraction of matched bases within each library', 'start', 12))
-    return ''.join(svg) + '</svg>'
-
-
-def transcript_panels(series, metrics, prefix):
-    panels = ['<section class="rna-profile-panels plot-card"><h3>Transcript metaplots</h3><div>']
+def region_matrix(series, figure_url):
+    """Genomic regions of many sublibraries: one row per library, share and enrichment over the genome background."""
+    esc = html.escape
+    head = ''.join(f"<th scope='col'>{label}</th><th scope='col'>{label} enrichment</th>" for label, _ in REGION_ROWS)
+    rows = []
     for row in series:
-        label = html.escape(row['label'])
-        plot = metrics.get(row['id'], {}).get('plots', {}).get('profiles')
-        panels.append(f'<figure><figcaption><i style="background:{row["color"]}"></i>{label}</figcaption>')
-        if plot:
-            url = html.escape(prefix + '/' + quote(plot, safe=''), quote=True)
-            panels.append(f'<a href="{url}" target="_blank" rel="noopener"><img src="{url}" alt="{label} transcript coverage"></a>')
-        else:
-            panels.append('<p class="muted">Transcript profile unavailable</p>')
-        panels.append('</figure>')
-    return ''.join(panels) + '</div></section>'
+        metric = row.get('regions') or {}
+        cells = []
+        for _, key in REGION_ROWS:
+            rate, fold = metric.get(key + '_rate'), metric.get(key + '_enrichment')
+            shade = '' if not rate else f" style='--share:{rate:.4f}'"
+            cells.append(f"<td{shade}>{region_percent(rate)}</td><td>{'—' if fold is None else f'{fold:,.2f}×'}</td>")
+        rows.append(f"<tr style='--library-color:{scope_color(row['id'])}'><th scope='row'>{esc(row['label'])}</th>{''.join(cells)}</tr>")
+    background = (series[0].get('regions') or {}) if series else {}
+    reference = ''.join(f"<td>{region_percent(background.get(key + '_background_rate'))}</td><td>1.00×</td>" for _, key in REGION_ROWS)
+    link = esc(figure_url, quote=True)
+    return ("<section class='rna-composition-card plot-card region-matrix'><h3>Genomic regions by sublibrary</h3>"
+            "<div class='rna-comparison-scroll' tabindex='0'><table class='rna-heat'><thead><tr><th scope='col'>Library</th>"
+            f"{head}</tr></thead><tbody>{''.join(rows)}"
+            f"<tr class='rna-heat-total'><th scope='row'>Genome background</th>{reference}</tr></tbody></table></div>"
+            "<p class='muted'>Share of mapped alignments in each region; enrichment is the share over the genome background. "
+            f"Darker cells are larger shares. <a href='{link}' target='_blank' rel='noopener'>Open figure ↗</a></p></section>")
 
 
 def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_prefix='assets/', *, rna_summary=None, rna_prefix=None, microc=None):
-    """Works during report creation and on a retained, report-only bundle."""
+    """Works during report creation and on a retained, report-only bundle.
+
+    ``rna_summary`` marks an RNA report, whose comparisons live in the RNA section; ``rna_prefix`` is accepted
+    for callers written for the earlier layout and is not used.
+    """
     asset_dir, gene_dir = Path(asset_dir), Path(gene_dir)
     esc = html.escape
     def figure(name, caption, cls=''):
         url=esc(asset_prefix+name,quote=True)
         return f"<figure class='plot-card {cls}'><a href='{url}' target='_blank' rel='noopener'><img src='{url}' alt='{esc(caption,quote=True)}'></a><figcaption class='figure-link'><a href='{url}' target='_blank' rel='noopener'>Open figure ↗</a></figcaption></figure>"
-    title = "Size and RNA profiles" if rna_summary is not None else "Size and genomic profiles"
+    # RNA comparisons live in the RNA section; this card keeps the size profiles.
+    title = "Size profiles" if rna_summary is not None else "Size and genomic profiles"
     heading = f'<h2>{title}</h2>'
     if microc:
         link = esc(asset_prefix + f'{sample}.microc_qc.svg', quote=True)
@@ -353,7 +356,8 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
     sub=scopes[1:]
     refresh_scope_size_traces(asset_dir, sample, sub)
     if not sub and rna_summary is None and microc is None:
-        return opening + heading + scope_html[0] + '</section>'
+        # The card styles also remove the rule a lone profile block would draw under the heading.
+        return opening + f'<style>{CSS}</style>' + heading + scope_html[0] + '</section>'
     parts = [opening + f'<style>{CSS}</style>' + heading]
     series=[]
     for scope in sub or scopes[:1]:
@@ -387,31 +391,30 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
         from report_microc_layout import overview_html, write_overview_figure
         write_overview_figure(sample, asset_dir, size_name, gel_name, microc, sub or scopes)
         parts.append(overview_html(asset_prefix, microc))
-    if rna_summary is not None:
-        from rna_report import rna_family_comparison
-        metrics = rna_summary['scopes']
-        family = rna_family_comparison(metrics, [row['id'] for row in series],
-                                       {row['id']: row['label'] for row in series},
-                                       {row['id']: row['color'] for row in series})
-        parts.append('<style>' + Path(__file__).with_name('rna_comparison.css').read_text() + '</style>')
-        name = f'{sample}.rna_region_distribution.svg'
-        (asset_dir/name).write_text(rna_region_comparison(series, metrics))
-        prefix = rna_prefix or '../qc/rna/' + quote(sample, safe='')
-        parts.extend(["<div class='profile-genomic-grid rna-distributions'>", figure(name, 'RNA region distribution', 'comparison-regions'),
-                      family, '</div>', transcript_panels(series, metrics, prefix)])
     meta=gene_comparison(series)
     regions=region_comparison(series)
+    wide = len(series) > WIDE_SCOPES
     if regions:
         name=f'{sample}.sublibraries.regions.svg';(asset_dir/name).write_text(regions)
-        parts.append("<div class='profile-genomic-grid'>"+figure(name,'Sublibrary genomic region proportions, backgrounds and enrichment','comparison-regions'))
+        if wide:
+            # Many libraries: a table for the regions, and the per-library metaplots in a fold below it.
+            parts.append('<style>' + Path(__file__).with_name('rna_comparison.css').read_text() + '</style>'
+                         "<div class='profile-genomic-grid profile-genomic-wide'>" + region_matrix(series, asset_prefix + name))
+        else:
+            parts.append("<div class='profile-genomic-grid'>"+figure(name,'Sublibrary genomic region proportions, backgrounds and enrichment','comparison-regions'))
     if meta:
         name=f'{sample}.sublibraries.TSS_TES.svg';(asset_dir/name).write_text(meta)
-        parts.append(figure(name,'Sublibrary TSS–TES profiles with independent CPM axes','comparison-metaplot'))
-        parts.append("<p class='comparison-note'>Each metaplot has its own y-axis range; CPM values and SEM bands are unchanged.</p>")
+        plot = figure(name,'Sublibrary TSS–TES profiles with independent CPM axes','comparison-metaplot')
+        notes = "<p class='comparison-note'>Each metaplot has its own y-axis range; CPM values and SEM bands are unchanged.</p>"
         missing=[r['label'] for r in series if not r['gene']]
-        if missing:parts.append("<p class='comparison-note'>No mapped profile: "+esc(', '.join(missing))+'.</p>')
+        if missing:notes += "<p class='comparison-note'>No mapped profile: "+esc(', '.join(missing))+'.</p>'
+        if wide:
+            parts.append(f"<details class='scope-group metaplot-fold'><summary>TSS–TES profiles<small>{len(series):,} libraries, one panel each</small></summary>{plot}{notes}</details>")
+        else:
+            parts.append(plot + notes)
     if regions:parts.append('</div>')
     parts.append('</div>')
+    cards = []
     for i, scope in enumerate(sub):
         label=scope.get('scope_name',scope['scope_id']);color=series[i]['color']
         content=re.sub(r'<h3>.*?</h3>','',scope_html[i+1],count=1,flags=re.S)
@@ -419,12 +422,15 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
             content += "<div class='microc-scope'>" + microc.details[scope['scope_id']] + '</div>'
         count=int(scope.get('library_units',0))
         depth = ' · Low depth' if scope.get('sequencing_yield_call') == 'inconclusive_low_yield' else ''
-        parts.append(f"<details class='profile-detail' data-scope='{esc(scope['scope_id'],quote=True)}' style='--scope-tint:{color}0f;--scope-border:{color}38'><summary><i style='background:{color}'></i>{esc(label)}<small>{count:,} units{depth}</small></summary>{content}</details>")
+        cards.append(f"<details class='profile-detail' data-scope='{esc(scope['scope_id'],quote=True)}' style='--scope-tint:{color}0f;--scope-border:{color}38'><summary><i style='background:{color}'></i>{esc(label)}<small>{count:,} units{depth}</small></summary>{content}</details>")
+    if len(cards) > WIDE_SCOPES:
+        parts.append(f"<details class='scope-group'><summary>Sublibrary size profiles<small>{len(cards):,} libraries · full-library, raw and insert sizes for each</small></summary>{''.join(cards)}</details>")
+    else:
+        parts.extend(cards)
     total_label = 'Total library · pooled profiles' if sub else 'Total library details'
     total_content = scope_html[0]
     if microc:
         total_label = 'Total library' if sub else 'Total library details'
         total_content += "<div class='microc-scope'>" + microc.details['total'] + '</div>'
-    expanded = ' open' if microc and not sub else ''
-    parts.append(f"<details class='profile-detail pooled-profile'{expanded}><summary>{total_label}</summary>{total_content}</details>")
+    parts.append(f"<details class='profile-detail pooled-profile'><summary>{total_label}</summary>{total_content}</details>")
     return ''.join(parts)+'</section>'

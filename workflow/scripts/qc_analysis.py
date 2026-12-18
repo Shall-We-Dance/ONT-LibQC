@@ -1584,7 +1584,7 @@ def svg_bars(labels, values, title):
     for i, (label, value) in enumerate(zip(labels, values)):
         x = left + (i + .5) * plot_w / len(values) - bar_w / 2
         h = value / peak * plot_h
-        bars.append(f"<rect x='{x:.1f}' y='{top+plot_h-h:.1f}' width='{bar_w:.1f}' height='{h:.1f}' fill='#4C78A8'/><text x='{x+bar_w/2:.1f}' y='{top+plot_h-h-5:.1f}' text-anchor='middle' font-size='11'>{value:.3g}</text><text x='{x+bar_w/2:.1f}' y='{top+plot_h+20}' text-anchor='middle' font-size='11'>{html.escape(label)}</text>")
+        bars.append(f"<rect x='{x:.1f}' y='{top+plot_h-h:.1f}' width='{bar_w:.1f}' height='{h:.1f}' fill='#4C78A8'/><text x='{x+bar_w/2:.1f}' y='{top+plot_h-h-5:.1f}' text-anchor='middle' font-size='11'>{(f'{value:,.0f}' if float(value).is_integer() else f'{value:.3g}')}</text><text x='{x+bar_w/2:.1f}' y='{top+plot_h+20}' text-anchor='middle' font-size='11'>{html.escape(label)}</text>")
     return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {width} {height}' style='font-family:Arial,Helvetica,sans-serif'><rect width='100%' height='100%' fill='white'/><text x='{width/2}' y='24' text-anchor='middle' font-size='18'>{html.escape(title)}</text><line x1='{left}' y1='{top+plot_h}' x2='{left+plot_w}' y2='{top+plot_h}' stroke='#333'/>{''.join(bars)}</svg>"
 
 

@@ -94,42 +94,80 @@ Detailed evidence is supplied as JSON and downloadable tables for units, gene co
 
 Cohort similarity is an inactive research prototype. Report generation does not run or display it.
 
-## Drosophila small RNA
+## Small RNA
 
-For dm6, the RNA-seq workflow can screen short inserts alongside the STARlong transcript analysis. It reuses adapter reconstruction, sample index assignments and any configured RNA end trimming. It reads the prepared inserts directly, including units with multiple or no STAR hits. Orientations assume that the RNA sequence runs from P5 to P7.
+RNA-seq reports classify short inserts for any prepared reference. The classifier uses only generic resources: the host Bowtie 2 index, the GTF that RNA QC already reads, an optional RepeatMasker table and optional miRBase mature sequences. There are no organism-specific panels or rules. It reuses adapter reconstruction, sample index assignments and any configured RNA end trimming, and reads the prepared inserts directly, including units with multiple or no STAR hits. Orientations assume that the RNA sequence runs from P5 to P7.
 
-### Reference setup
+The default `samples.<id>.small_rna: auto` runs the classifier if at least 50 units and at least half of the non-dimer units in the sample or any assigned sublibrary are 18–35 nt after preparation. This is a routing heuristic. Set the value to `"on"` for a smaller library or `"off"` to skip it. CLIP and single-cell workflows are unchanged.
 
-Build the offline panel once. Use matching FlyBase genome and annotation files with FlyBase contig names, including rDNA. The panel builder reads FASTA and GTF files in plain text or gzip format. No sample sequences are needed to build the panel.
+### Resources
 
-```sh
-python workflow/scripts/build_fly_small_rna.py \
-  --mature mature.fa \
-  --te D_mel_transposon_sequence_set_v10.2.fa \
-  --gtf dmel-all-r6.68.gtf \
-  --genome dmel-all-chromosome-r6.68.fasta \
-  --output dm6.small-rna.json
+```yaml
+references:
+  dm6:
+    bowtie2_index: /path/to/bowtie2/dm6/index_prefix  # required, already used by the species screen
+    repeatmasker: /path/to/dm6.fa.out.gz              # optional RepeatMasker .out, plain or gzip
+    mirbase_mature: /path/to/mature.fa                # optional; overrides small_rna.mirbase_mature
+    # small_rna_mirbase_species: dme                  # only for assemblies missing from the built-in map
+    # small_rna_pirna: false                          # default: off for plants and fungi, on otherwise
+small_rna:
+  mirbase_mature: /path/to/mature.fa                  # shared by every reference
 ```
 
-The tested inputs were [miRBase mature.fa](https://www.mirbase.org/download/) release 23.1 (475 dme entries), [FlyBase](https://flybase.org/downloads/bulkdata) r6.68, and [D. melanogaster TE consensus sequences v10.2](https://github.com/bergmanlab/drosophila-transposons/blob/master/releases/D_mel_transposon_sequence_set_v10.2.fa) (127 families). The builder joins structural RNA exons on the annotated strand and appends CCA to tRNAs that lack it. The output records input SHA-256 hashes.
+- UCSC distributes RepeatMasker tables as `<assembly>.fa.out.gz`. Contig names must match the Bowtie 2 index and GTF. If most placed loci lie on contigs the table never names, the report warns about a naming mismatch.
+- The miRBase [mature.fa](https://www.mirbase.org/download/) contains every organism. The workflow selects entries by organism code: `dme` for dm6, `hsa` for hg38, `mmu` for mm39, and so on. `small_rna.MIRBASE_SPECIES` holds the map; `small_rna_mirbase_species` overrides it.
+- A missing optional resource removes the classes that depend on it, and the report names it. Without a Bowtie 2 index the panel reports that it is unavailable.
+- Portal jobs mount `repeatmasker` and `mirbase_mature` read-only for RNA-seq. A catalog can share miRBase under the top-level `small_rna.mirbase_mature`.
 
-Add `small_rna_panel` with the path to the JSON file to `references.dm6` in the workflow config or operator catalog. The same reference needs `assembly: dm6`, a dm6 `bowtie2_index` and the usual RNA resources including a STAR index. Portal jobs mount the panel read-only for RNA-seq. References without a panel keep the regular analysis.
+### Classification
 
-The default `samples.<id>.small_rna: auto` runs the extra screen if at least 50 units and at least half of the non-dimer units in the sample or any assigned sublibrary are 18–35 nt after preparation. This is a routing heuristic. Set the value to `"on"` for a smaller library or `"off"` to skip the screen. CLIP and single-cell workflows are unchanged.
+Each 18–35 nt unit with known bases and orientation enters exactly one class:
+
+1. **Mature miRNA.** An exact match to an organism mature sequence comes first. miRNA-like matches keep the first eight bases and allow either one substitution or a 1–2 nt difference at the 3′ end. Variants may be sequencing errors as well as isomiRs. Equally good names share a count.
+2. **Host placement.** Bowtie 2 aligns the full unit end to end on both strands with up to 101 reports. The allowed number of edits follows the random-match model of the species screen applied to the host genome alone (see [species screen](SPECIES_SCREEN.md)), capped at two; `species_composition.random_match_rate` sets the rate for both. All loci in the best edit stratum are kept. When the search reaches its cap, it is repeated with only the best edit level allowed, so a unit counts as placed in more than 100 loci only if its best loci exceed 100.
+3. **Locus annotation.** Every best locus is annotated, and the highest class across loci wins: sense-strand structural RNA genes (rRNA, mt-rRNA, tRNA, snRNA, snoRNA) and RepeatMasker structural RNAs (including rRNA names filed under the generic class `RNA`, such as dm6 5S_DM), then GTF miRNA and piRNA genes, then mitochondrial mRNA exons, then transposable elements and other repeats, then protein-coding exons, lncRNAs, protein-coding introns, other genes and intergenic sequence.
+4. **Repeat-derived units by length.** Units on a transposable element are piRNA candidates at 23–32 nt, siRNA-like at 20–22 nt and *other repeat* otherwise. These are sequence-evidence classes, not proof of biogenesis. Plants, green algae and fungi have no piRNA pathway: for references recognised by miRBase organism code or assembly name (`small_rna.has_pirna_pathway`), or with `small_rna_pirna: false` on the reference, repeat-derived units of 20–24 nt are siRNA-like and there are no piRNA classes.
+
+Every class belongs to one RNA family, so screened units join the **RNA family distribution** with the classifier's family (miRNA, piRNA candidate, siRNA-like and repeat appear only when present). Two exceptions keep the earlier family: a unit assigned to rRNA by the independent rRNA source panel stays rRNA, and an unplaced unit keeps the STAR family when STAR assigned one, for example a spliced unit. `units.tsv.gz` keeps the STAR family in `genome_family`, and `small_rna_class` / `small_rna_placement` record the classifier result.
+
+**Layout.** The RNA section starts with the family and region distributions. When the report includes *Small RNA composition*, it opens by default.
+
+- Stacked bars show class proportions, screened counts and peak insert lengths for each library.
+- *Insert length by class* starts with the whole sample. Use the selector to view a sublibrary. The adjacent line plot compares length distributions across libraries with screened inserts.
+- Expand *Small RNA details* for the comparison table, top miRNAs and repeat families, genome placement, class counts and downloads.
+
+Each library has one card. It shows the library's families and regions, then a folded *Small RNA classes* block with its own length distribution, top hits and placement, then the gene-level panels. With more than six libraries the comparison tables put one library on each row and the cards fold into one group.
+
+The classifier computes no ping-pong profile: it applied to one kind of library in a subset of organisms.
+
+A unit that fails placement and ends in CCA is tried again without those three bases, because mature tRNAs carry a non-templated CCA. It is kept only if the rest falls on a tRNA (`match` = `3prime_CCA`).
+
+For a small RNA library (most units 18–35 nt), its card omits strand orientation, 5′/3′ coverage, the transcript metaplot and splice evidence, and the side-by-side transcript metaplots leave it out. A library with fewer covered genes than the minimum (20) shows one line instead of a metaplot. These panels need unique spliced alignments of longer inserts. The counts stay under *Counts, UMI and methods*.
+
+### Placement outcomes
+
+Units without a confident class are not lumped together. The placement table explains each one:
+
+| Status | Meaning |
+|---|---|
+| One best locus / 2–100 loci | Placed; annotated as above |
+| More than 100 loci | Placed in highly repeated sequence; the first 100 loci are annotated |
+| Too divergent | The best full-length match has more edits than its length allows |
+| No full-length match | No end-to-end alignment within two edits, often adapter remnants, junctions or foreign RNA |
+| Too short | Below the shortest length that can be placed in this genome by chance less than 1% of the time |
+| Not screened | Outside 18–35 nt, unknown bases or unknown orientation |
 
 ### Reading the results
 
-- Each unit enters one class. Exact mature miRNA matches come first. miRNA-like matches keep the first eight bases and allow one substitution or a 1–2 nt difference at the 3′ end. These may include sequencing errors as well as biological variants. Equally good names share a count.
-- Next, full-length matches to structural RNAs take priority over TE consensus hits. Both screens allow one substitution. TE matches are checked on both strands. The [fly small RNA length groups](https://pmc.ncbi.nlm.nih.gov/articles/PMC10541861/) distinguish TE-associated piRNA candidates (23–29 nt), siRNA-like units (21 nt) and other TE matches. Candidates describe sequence evidence. This approach misses non-TE piRNAs and does not assign piRNA clusters.
-- 1U, 10A and antisense fractions use all TE-associated piRNA candidates as the denominator. Antisense refers to the TE consensus orientation. Only single-family hits enter the TE ranking. Library totals include unassigned units.
-- Bowtie2 checks the full insert against dm6 independently, ungapped with at most one mismatch and up to ten hits. Equally good locations and capped searches stay unresolved. Only single best sites contribute to the genomic overlap profile. TE consensus profiles also require one best coordinate and may combine genomic copies.
-- The ping-pong chart counts distinct opposite-strand 5′ site pairs at inclusive distances of 1–23 nt. Repeated starts count once per strand and library. For indexed samples the total sums the per-library counts and excludes unassigned units. Inspect 10 nt against its neighbors. Fewer than ten pairs at 10 nt trigger a descriptive low-count note. No significance test is applied.
-- In the report bundle, `data/rna/<sample>/small_rna.tsv.gz` gives one row per non-dimer unit with zero-based genomic and TE 5′ coordinates when resolved. `small_rna_counts.tsv` contains counts and units per million screened (RPM) by library, category, target, match type and TE strand. The total is a separate scope. The denominator includes all 18–35 nt units with a known orientation and unambiguous bases. The QC counts have no PCR deduplication. `summary.json` contains length, mapping, overlap and reference statistics.
+- 1U and 10A fractions use piRNA candidates plus units in annotated piRNA genes. The antisense fraction uses piRNA candidates on repeats and refers to the RepeatMasker strand.
+- `data/rna/<sample>/small_rna.tsv.gz` gives one row per non-dimer unit with class, family, target, placement, number of loci and, for a single locus, the zero-based 5′ coordinate. `small_rna_counts.tsv` contains counts and units per million screened (RPM) by library, class, family, target, match type and repeat orientation. The total is a separate scope. QC counts have no PCR deduplication.
+- `summary.json` records the resources and their SHA-256 hashes, the placement policy and per-library statistics.
+- Limitations: piRNA clusters are not annotated, so piRNAs outside repeats count as genic or intergenic unless the GTF has piRNA genes. Placement is ungapped, so indels count as edits.
+
+### Species evidence in the RNA QC bars
+
+When a species panel is configured, the RNA family and region bars of every library are coloured by the species screen call of each unit, the same calls as in *Species composition*: target genome, E. coli, other genome or ambiguous species. A unit without a species call still counts as target genome when it has a unique alignment there, or takes the rRNA source panel's organism; only when nothing else is known does it show the reason there is no confident match. Bars without species evidence (strand, splicing) use a separate colour. Without a panel they fall back to the rRNA source panel and unique alignments to the selected genome, and the rest is *Uncertain / unassigned*. `units.tsv.gz` records the call in `species_call`, `species_name` and `species_reason`.
 
 ### Species composition for small RNA
 
-When a competitive species panel is configured, the visible bars use prepared 21–35 nt inserts with known bases and orientation. The small RNA class plots still cover 18–35 nt. The narrower window for species calls limits chance matches between very short sequences and large genomes.
-
-Bowtie 2 compares both strands across the entire panel without gaps or clipping. Inserts of 21–23 nt require an exact match. At 24–35 nt one substitution is allowed. The best species must beat the runner-up by at least six score points (one substitution). Ties across genomes are ambiguous. Repeated hits within a genome count once. The reference chosen for RNA analysis has no scoring preference.
-
-The details separate missing alignments from hits that failed the exact-match filter. Each bar uses the screened count for that sublibrary. The total also includes unresolved indexes. The standard local screen remains available for comparison in the details and top-level JSON. The short RNA results are stored under `small_rna_screen` in the same species composition JSON. Sparse hits to other species can occur by chance.
+The species screen accepts short inserts with a length-aware rule shared by every workflow. See [species screen](SPECIES_SCREEN.md) for the rule, an example threshold calculation and the reasons shown for inserts without a confident match.

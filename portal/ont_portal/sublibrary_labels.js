@@ -24,11 +24,24 @@
   for (const summary of document.querySelectorAll('details.profile-detail[data-scope] > summary')) {
     addLabel(summary, summary.parentElement.dataset.scope);
   }
-  const labelElements = ['.table-scroll th', '.rna-composition-card thead th', '.rna-profile-panels figcaption', '.mixture-label',
+  for (const select of document.querySelectorAll('.sr-length-head select')) {
+    const plots = select.closest('article').querySelectorAll('.sr-length-plot p');
+    for (const option of Array.from(select.options).slice(1)) {
+      const id = scopes.get(option.textContent);
+      if (!labels.has(id)) continue;
+      const original = option.textContent;
+      option.textContent += ' · ' + labels.get(id);
+      const caption = plots[option.index];
+      caption.textContent = option.textContent + caption.textContent.slice(original.length);
+    }
+  }
+  // Every place a sublibrary is named, including the one-row-per-library layouts used for many sublibraries.
+  const labelElements = ['table:not(.pair-table) [data-library-id]', '.rna-table td:first-child', '.sr-lengths article h4', '.scope-card h3', '.table-scroll th', '.rna-composition-card thead th', '.rna-composition-card tbody th', '.rna-profile-panels figcaption', '.mixture-label',
+    '.sr-bar-name', '.traffic-table-scroll tbody th',
     '.sc-report main th', '.sc-report #chemistry h4', '.sc-report main details > summary', '.sc-report main [data-scope-label]'];
   for (const el of document.querySelectorAll(labelElements.join(', '))) {
     const text = Array.from(el.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
     const name = el.closest('.sc-report') ? (el.dataset.scopeLabel || text.replace(/^Physical library · /, '')) : text;
-    addLabel(el, scopes.get(name));
+    addLabel(el, el.dataset.libraryId || scopes.get(name));
   }
 })();

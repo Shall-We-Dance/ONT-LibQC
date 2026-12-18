@@ -105,6 +105,13 @@ class ReferenceMounts:
 def job_config(options,catalog,jobdir,cores):
     from .schema import PARAMS, RANGES
     ref=copy.deepcopy(catalog['references'][options.reference]); mounts=ReferenceMounts()
+    species = catalog.get('species_composition') or {}
+    if 'random_match_rate' in species:
+        rate = float(species['random_match_rate'])
+        if not 0 < rate < 1:
+            raise ValueError('random_match_rate must be between 0 and 1')
+        species = dict(species, random_match_rate=rate)
+        catalog = dict(catalog, species_composition=species)
     if options.assay == 'scrna':
         if 'starlong' in ref.get('disabled_mappers', []) or not star_ready(ref.get('star_index')):
             raise ValueError('Single-cell RNA requires an available STARlong index')
@@ -117,10 +124,21 @@ def job_config(options,catalog,jobdir,cores):
     reference['microc_mapper']=microc_bwa_mapper(mapper,ref)
     reference.update(assembly=ref.get('assembly',options.reference),primary_chromosomes=options.primary_chromosomes or ref['primary_chromosomes'])
     if mapper=='starlong':
-        if options.assay == 'rnaseq' and ref.get('small_rna_panel'):
-            if reference['assembly'] != 'dm6' or not bt2_ready(ref.get('bowtie2_index')):
-                raise ValueError('Small RNA screening requires a dm6 Bowtie2 index')
-            reference['small_rna_panel'] = mounts.bind(ref['small_rna_panel'], '/refs/small-rna/panel.json')
+        if options.assay == 'rnaseq':
+            # Generic small RNA resources; any missing one only removes its classes from the report.
+            mirbase = ref.get('mirbase_mature') or catalog.get('small_rna', {}).get('mirbase_mature')
+            for key, value, name in (('repeatmasker', ref.get('repeatmasker'), 'repeatmasker'),
+                                     ('mirbase_mature', mirbase, 'mature')):
+                if value:
+                    suffix = ''.join(Path(value).suffixes[-2:]) if str(value).endswith('.gz') else Path(value).suffix
+                    reference[key] = mounts.bind(value, f'/refs/small-rna/{name}{suffix}')
+            if ref.get('small_rna_mirbase_species'):
+                reference['small_rna_mirbase_species'] = str(ref['small_rna_mirbase_species'])
+            if 'small_rna_pirna' in ref:
+                mode = ref['small_rna_pirna']
+                if not isinstance(mode, bool) and mode not in ('on', 'off', 'auto'):
+                    raise ValueError('small_rna_pirna must be boolean, on, off or auto')
+                reference['small_rna_pirna'] = mode
         reference['star_index']=mounts.path(ref['star_index'])
         reference['star_alignment_memory_bytes']=star_memory_bytes(ref)
     if options.mapper=='minimap2': reference['minimap2_index']=mounts.path(ref['minimap2_index'])
@@ -153,10 +171,12 @@ def job_config(options,catalog,jobdir,cores):
          'references':{options.reference:reference},'samples':{options.sample:sample},'params':params,'qc_reference_ranges':ranges,
          'spike_in':spike,'mycoplasma_screen':{'enabled':options.mycoplasma,'minimum_screened_reads':options.screen_minimum_reads,
           'target_contig_regex':catalog.get('mycoplasma_regex','mycoplasma_target|mycoplasmopsis|mycoplasmoides|metamycoplasma|mesomycoplasma|acholeplasma|spiroplasma|ureaplasma|mollicutes')}}
-    panel = catalog.get('species_composition', {}).get('indexes', {})
+    panel = species.get('indexes', {})
     if panel:
         panel = {**panel, **{key: item['bowtie2_index'] for key, item in catalog['references'].items()
                             if bt2_ready(item.get('bowtie2_index'))}}
         cfg['species_composition'] = {'indexes': {key: mounts.path(prefix, prefix=True)
                                                  for key, prefix in panel.items()}}
+    if 'random_match_rate' in species:
+        cfg.setdefault('species_composition', {})['random_match_rate'] = species['random_match_rate']
     return cfg,mounts

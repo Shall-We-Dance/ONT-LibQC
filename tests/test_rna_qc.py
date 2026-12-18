@@ -212,6 +212,15 @@ class RNAUnitTests(unittest.TestCase):
         self.assertEqual(rna.classify_biotype('', 'RNU6-1P', 'chr1', {'chrM'}), 'unknown')
         self.assertEqual(rna.classify_biotype('', 'RNR1', 'chrM', {'chrM'}), 'mt-rRNA')
 
+    def test_typed_symbols_without_biotype(self):
+        # FlyBase-style names in an untyped GTF such as UCSC dm6.ncbiRefSeq.gtf.
+        for name in ('5SrRNA:CR33443', '5.8SrRNA:CR45835', '18SrRNA:CR41548', '2SrRNA:CR45839', 'pre-rRNA:CR45847'):
+            self.assertEqual(rna.classify_biotype('', name, 'chr2L', {'chrM'}), 'rRNA', name)
+        self.assertEqual(rna.classify_biotype('', '18SrRNA-Psi:CR41602', 'chr2L', {'chrM'}), 'unknown')
+        for name in ('srRNA', 'lrRNA'):
+            self.assertEqual(rna.classify_biotype('', name, 'chrM', {'chrM'}), 'mt-rRNA')
+        self.assertEqual(rna.classify_biotype('', 'srRNA', 'chr2L', {'chrM'}), 'unknown')
+
     def test_rarefaction_matches_exact_enumeration(self):
         genes = ['a', 'a', 'b', 'c']
         for draw in range(5):
@@ -268,8 +277,71 @@ class RNAUnitTests(unittest.TestCase):
         self.assertIn('id="rna-qc"', rendered)
         self.assertIn('scope_', rendered)
         self.assertNotIn('<script>', rendered)
-        self.assertIn('summary.json', rendered)
+        self.assertNotIn('Methods, limitations and source data', rendered)
+        self.assertIn('summary.json', result['files'])
         self.assertEqual(json.loads((out / 'summary.json').read_text())['assembly'], 'test')
+
+    def test_small_rna_families_replace_star_unless_unplaced(self):
+        from unittest import mock
+        import small_rna
+        sam, table, fastq = self.write_inputs()
+        base = dict(scope_id='', length=200, target='', match='', loci=0, repeat_orientation='', first_u=0,
+                    tenth_a=0, chrom='', five_prime_0based=None, strand='')
+        evidence = [dict(base, unit_id='u1', category='unplaced', family='unknown', placement='no_match'),
+                    dict(base, unit_id='u2', category='piRNA candidate', family='piRNA', placement='unique', loci=1)]
+        with mock.patch.object(small_rna, 'should_screen', return_value=True), \
+                mock.patch.object(small_rna, 'screen', return_value=({'scopes': {}}, evidence)):
+            result = rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'small_out',
+                                      small_rna='on', small_rna_genome='index')
+        with gzip.open(self.root / 'small_out' / 'units.tsv.gz', 'rt') as handle:
+            rows = {row['unit_id']: row for row in csv.DictReader(handle, delimiter='\t')}
+        # An unplaced unit (spliced, for example) keeps the STAR family; a classified unit takes the new one.
+        self.assertEqual(rows['u1']['family'], 'protein_coding')
+        self.assertEqual(rows['u1']['small_rna_class'], 'unplaced')
+        self.assertEqual(rows['u1']['genome_family'], '')
+        self.assertEqual(rows['u2']['family'], 'piRNA')
+        self.assertEqual(rows['u2']['genome_family'], 'protein_coding')
+        self.assertIn('small_rna_classifier', rows['u2']['family_evidence'])
+        self.assertEqual(result['scopes']['total']['family_counts']['piRNA'], 1)
+        self.assertIn('small_rna.tsv.gz', result['files'])
+
+    def test_rrna_panel_outranks_the_small_rna_classifier(self):
+        from unittest import mock
+        import small_rna
+        sam, table, fastq = self.write_inputs()
+        source = self.root / 'sources.tsv'
+        fields = ['unit_id', 'status', 'source_class', 'reference_name', 'taxon', 'taxon_ambiguous', 'matched_fraction', 'identity']
+        rna.write_tsv(source, [dict(unit_id='u1', status='assigned', source_class='rRNA', reference_name='NR_1', taxon='human',
+                                    taxon_ambiguous='0', matched_fraction='1', identity='0.95'),
+                               dict(unit_id='u2', status='unassigned')], fields)
+        base = dict(scope_id='', length=200, target='', match='', loci=1, repeat_orientation='', first_u=0,
+                    tenth_a=0, chrom='', five_prime_0based=None, strand='')
+        evidence = [dict(base, unit_id=u, category='intergenic', family='unknown', placement='unique') for u in ('u1', 'u2')]
+        with mock.patch.object(small_rna, 'should_screen', return_value=True), \
+                mock.patch.object(small_rna, 'screen', return_value=({'scopes': {}}, evidence)):
+            rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'panel_out', source_assignments=source,
+                             small_rna='on', small_rna_genome='index')
+        with gzip.open(self.root / 'panel_out' / 'units.tsv.gz', 'rt') as handle:
+            rows = {row['unit_id']: row for row in csv.DictReader(handle, delimiter='\t')}
+        self.assertEqual((rows['u1']['family'], rows['u1']['genome_family']), ('rRNA', 'protein_coding'))
+        self.assertEqual(rows['u1']['small_rna_class'], 'intergenic')
+        # The STAR family recorded with the source screen is kept, not overwritten.
+        self.assertEqual((rows['u2']['family'], rows['u2']['genome_family']), ('unknown', 'protein_coding'))
+
+    def test_species_calls_are_joined_per_unit(self):
+        sam, table, fastq = self.write_inputs()
+        calls = self.root / 'calls.tsv.gz'
+        fields = ['unit_id', 'scope_id', 'call', 'species', 'reason']
+        rna.write_tsv(calls, [dict(unit_id='u1', scope_id='index01', call='expected', species='test', reason=''),
+                              dict(unit_id='u2', scope_id='index02', call='none', species='', reason='too_short')], fields)
+        rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'calls_out', species_calls=calls)
+        with gzip.open(self.root / 'calls_out' / 'units.tsv.gz', 'rt') as handle:
+            rows = {row['unit_id']: row for row in csv.DictReader(handle, delimiter='\t')}
+        self.assertEqual((rows['u1']['species_call'], rows['u1']['species_name']), ('expected', 'test'))
+        self.assertEqual((rows['u2']['species_call'], rows['u2']['species_reason']), ('none', 'too_short'))
+        rna.write_tsv(calls, [dict(unit_id='u1', scope_id='index01', call='expected', species='test', reason='')], fields)
+        with self.assertRaisesRegex(ValueError, 'Species-screen units disagree'):
+            rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'calls_bad', species_calls=calls)
 
     def test_missing_fastq_is_not_silently_accepted(self):
         sam, table, fastq = self.write_inputs(extra_empty=True)

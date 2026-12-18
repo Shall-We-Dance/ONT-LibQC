@@ -14,7 +14,7 @@ from report_metrics import (COLLISION_ROWS, CONTACT_RATIOS, REPORT_CSS, contact_
                             contact_ratio_detail_rows, scope_metric_cell, scoped_table_html)
 from report_export import add_pdf_export
 from report_provenance import RELEASE_VERSION
-from report_refresh import refresh_collision_rows, refresh_contact_ratios, refresh_presentation, Elements
+from report_refresh import refresh_library_tables, refresh_collision_rows, refresh_contact_ratios, refresh_presentation, Elements
 
 
 class RefreshTests(unittest.TestCase):
@@ -31,6 +31,31 @@ class RefreshTests(unittest.TestCase):
         card=render_profiles_card('demo',scopes,sections,root/'assets',root/'data/gene_profile','../assets/')
         (root/'samples/demo.html').write_text('<html><head><style>'+REPORT_CSS+'</style></head><body>'+card+'</body></html>')
         build_archive(root)
+
+    def test_library_matrix_refresh(self):
+        libraries = [dict(scope_id=f'lib{i:02}', collision_oe=2, collision_observed_pairs=2,
+                          collision_null_expected_pairs=1, cis_contacts=7, unique_valid_contacts=10,
+                          cis_ratio=.7) for i in range(1, 9)]
+        libraries[0]['scope_name'] = 'A & B'
+        metric = dict(sub_libraries=libraries, assay='chromatin')
+        scopes = [dict(metric, scope_id='total', scope_name='Total library'), *libraries]
+        old = '<body>' + scoped_table_html(scopes, ['collision_oe', 'mean_read_q'], {})
+        old += scoped_table_html(scopes, ['cis_ratio'], {}) + contact_filter_details_html(scopes)
+        old += '<script data-libraries="[]">obsolete</script></body>'
+        old = old.replace('#2878c8', '#000000').replace('Count 7/10', 'Count 4/10')
+        refreshed = refresh_library_tables(old, metric)
+        self.assertIn('Observed pairs', refreshed)
+        self.assertIn('Expected pairs', refreshed)
+        self.assertEqual(refreshed.count('Count 7/10'), 8)
+        self.assertNotIn('obsolete', refreshed)
+        self.assertEqual(refreshed.count('data-libraries='), 1)
+        self.assertIn('--library-color:#2878c8', refreshed)
+        self.assertEqual(refreshed, refresh_library_tables(refreshed, metric))
+        del libraries[1]['cis_contacts']
+        self.assertIn('Count 4/10', refresh_library_tables(old, metric))
+        libraries.reverse()
+        with self.assertRaisesRegex(ValueError, 'matrix'):
+            refresh_library_tables(old, metric)
 
     def test_collision_counts_and_low_depth_in_retained_report(self):
         scopes = [dict(scope_name='Total library', collision_observed_pairs=5, collision_oe=10,

@@ -41,15 +41,14 @@ class SingleCellSpeciesTests(unittest.TestCase):
         self.panel()
         tagged = self.inputs()
 
-        def mock_map(fasta, size, indexes, *args):
-            self.assertEqual(fasta.read_text().splitlines()[::2], ['>0', '>1', '>2', '>3'])
-            self.assertEqual(size, 4)
+        def mock_map(sequences, indexes, *args, **kwargs):
+            self.assertEqual(sequences, ['A' * 60] * 4)
             self.assertEqual(indexes['hg38'], str(self.root / 'human'))
-            return [[('GRCz12ab', 70, True, ('chr1', 1))],
-                    [('GRCz12ab', 70, True, None), ('hg38', 69, True, None)],
-                    [], [('hg38', 60, True, ('chr2', 3))]]
+            return ([[('GRCz12ab', 70, True, ('chr1', 1))],
+                     [('GRCz12ab', 70, True, None), ('hg38', 69, True, None)],
+                     [], [('hg38', 60, True, ('chr2', 3))]], [''] * 4, None)
 
-        with patch('scrna_species.align_hits', side_effect=mock_map), patch(
+        with patch('scrna_species.screen', side_effect=mock_map), patch(
                 'scrna_species.subprocess.check_output', return_value='bowtie2-align-s version 2.5.5'):
             result = analyze(self.args, self.root, tagged)
         self.assertEqual(result['mapper_version'], '2.5.5')
@@ -59,7 +58,7 @@ class SingleCellSpeciesTests(unittest.TestCase):
         self.assertEqual(sum(rows['lib01']['counts'].values()), 3)
         self.assertEqual(rows['Unassigned index']['counts'], {'No confident match': 1})
         self.assertEqual(result['non_rrna_row']['counts'], {'No confident match': 1, 'hg38': 1})
-        self.assertFalse((self.root / 'species_queries.fa').exists())
+        self.assertEqual(rows['Unassigned index']['reasons'], {'no_alignment': 1})
         html = render(result)
         self.assertEqual(html.count("class='species-bar'"), 2)
         self.assertIn('Excluding rRNA and mt-rRNA', html)
@@ -90,7 +89,7 @@ class SingleCellSpeciesTests(unittest.TestCase):
         tagged = self.inputs()
         tagged['extra'] = {'scope_id': 'lib01'}
         with self.assertRaisesRegex(ValueError, 'missing qualified'):
-            make_queries(self.root / 'cdna.fq.gz', tagged, self.root / 'species.fa')
+            make_queries(self.root / 'cdna.fq.gz', tagged)
 
 
 if __name__ == '__main__':

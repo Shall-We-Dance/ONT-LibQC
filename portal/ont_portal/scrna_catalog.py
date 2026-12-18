@@ -75,7 +75,10 @@ def mount_species_panel(key, catalog, jobdir, mounts, index_files):
         for part in parts:
             mounts.bind(part, destination + part.name[len(basename):])
         mapped[species] = destination
-    (jobdir / 'scrna-species.json').write_text(json.dumps({'indexes': mapped, 'assembly_aliases': aliases}) + '\n')
+    config = {'indexes': mapped, 'assembly_aliases': aliases}
+    if 'random_match_rate' in panel:
+        config['random_match_rate'] = panel['random_match_rate']
+    (jobdir / 'scrna-species.json').write_text(json.dumps(config) + '\n')
     return '/job/scrna-species.json'
 
 

@@ -9,7 +9,8 @@ from report_microc import BLOCK_COLORS
 from report_palette import AMBIGUOUS_COLOR, SUBLIBRARY_COLORS, UNASSIGNED_COLOR, bar_ink, scope_color
 from report_refresh import refresh_gene_profile_color
 from report_sublibrary import mixture_counts, render_sublibrary_composition
-from species_composition import AMBIG, NONE, NAMES, SPECIES_COLORS, SPECIES_STATUS_COLORS, render
+from species_composition import (AMBIG, CUSTOM_REFERENCE_COLORS, NONE, NAMES, SPECIES_COLORS, SPECIES_STATUS_COLORS,
+                                 UNRESOLVED_RAMP, render)
 
 
 class PaletteTests(unittest.TestCase):
@@ -37,7 +38,7 @@ class PaletteTests(unittest.TestCase):
             dict(scope_id=f'lib{i:02d}', library_units=10) for i in range(1, 9)])
         doc = render_sublibrary_composition(metric)
         for i, fill in enumerate(SUBLIBRARY_COLORS, 1):
-            ink = '#ffffff' if i in (1, 2, 3, 4) else '#000000'
+            ink = '#ffffff' if i in (1, 2, 3, 4) else '#000000'  # the first four fills take white labels
             self.assertIn(f'background:{fill};color:{ink}" title="lib{i:02d}: 10.0%', doc)
 
     def test_species_legend_and_stacks_use_reference_ids(self):
@@ -50,9 +51,12 @@ class PaletteTests(unittest.TestCase):
                 color = {**SPECIES_COLORS, **SPECIES_STATUS_COLORS}[key]
                 self.assertIn(f"background:{color}'></i>{label}</li>", doc)
                 self.assertIn(f"background:{color};color:{bar_ink(color)}'", doc)
-        self.assertEqual(SPECIES_COLORS['hg38'], '#cd202c')
-        self.assertEqual(SPECIES_COLORS['dm6'], '#00b2a9')
-        self.assertEqual(SPECIES_STATUS_COLORS, {AMBIG: '#a7aab8', NONE: '#e2e7ec'})
+        # No species wears the red or amber of the status lights.
+        self.assertEqual(SPECIES_COLORS['hg38'], '#2a6ebb')
+        self.assertEqual(SPECIES_COLORS['mm39'], '#96551b')
+        self.assertEqual(SPECIES_COLORS['dm6'], '#b44b43')
+        # Ambiguous is the darkest step of the ordinal ramp shared with the no-match reasons.
+        self.assertEqual(SPECIES_STATUS_COLORS, {AMBIG: UNRESOLVED_RAMP[0], NONE: '#e2e7ec'})
         self.assertEqual(set(SPECIES_COLORS), set(NAMES) | {'danRer11'})
         self.assertEqual(SPECIES_COLORS['danRer11'], SPECIES_COLORS['GRCz12ab'])
         for fish in ('danRer11', 'GRCz12ab'):
@@ -60,6 +64,24 @@ class PaletteTests(unittest.TestCase):
             colors = render(dict(panel=panel, reference=fish, rows=[
                 dict(scope='lib01', n=len(panel), counts=dict.fromkeys(panel, 1), windows={})]))
             self.assertNotIn(f"background:{SPECIES_COLORS[fish]}'></i>custom</li>", colors)
+
+    def test_species_colors_stay_clear_of_the_no_match_ramp(self):
+        def oklab(color):
+            rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+            lms = [(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3),
+                   (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3),
+                   (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)]
+            return (0.2104542553 * lms[0] + 0.7936177850 * lms[1] - 0.0040720468 * lms[2],
+                    1.9779984951 * lms[0] - 2.4285922050 * lms[1] + 0.4505937099 * lms[2],
+                    0.0259040371 * lms[0] + 0.7827717662 * lms[1] - 0.8086757660 * lms[2])
+        for color in (*SPECIES_COLORS.values(), *CUSTOM_REFERENCE_COLORS):
+            for step in UNRESOLVED_RAMP:
+                distance = 100 * sum((a - b) ** 2 for a, b in zip(oklab(color), oklab(step))) ** .5
+                self.assertGreaterEqual(distance, 10, (color, step))
+        # The ramp itself darkens in even, visible steps.
+        lightness = [oklab(step)[0] for step in UNRESOLVED_RAMP]
+        self.assertTrue(all(b - a >= 0.06 for a, b in zip(lightness, lightness[1:])))
 
     def test_automatic_label_colors_have_normal_text_contrast_on_all_fills(self):
         for fill in (*BLOCK_COLORS, *SUBLIBRARY_COLORS, *SPECIES_COLORS.values(), *SPECIES_STATUS_COLORS.values(),
@@ -84,7 +106,7 @@ class PaletteTests(unittest.TestCase):
             original = """<svg><title>#000080</title><path d="M0 1 L6 7" style="stroke: #000080; fill: none"/></svg>"""
             scoped = assets / 's.lib02.TSS_TES.svg'
             pooled = assets / 's.total.TSS_TES.svg'
-            for old in ('#000080', '#4dbbd5'):
+            for old in ('#000080', '#4dbbd5', '#219357'):
                 source = original.replace('#000080', old)
                 scoped.write_text(source)
                 pooled.write_text(source)

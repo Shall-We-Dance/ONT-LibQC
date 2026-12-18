@@ -25,6 +25,11 @@ references:
     annotation: /path/to/dm6.ncbiRefSeq.gtf
     bowtie2_index: /path/to/bowtie2/dm6/index_prefix
     bwa_mem2_index: /path/to/bwa-mem2/dm6/reference.fa
+    # Optional small RNA resources for RNA-seq (docs/RNA_BETA.md#small-rna):
+    # repeatmasker: /path/to/dm6.fa.out.gz  # RepeatMasker .out, same contig names
+    # mirbase_mature: /path/to/mature.fa    # overrides small_rna.mirbase_mature
+    # small_rna_mirbase_species: dme        # only for assemblies missing from the built-in map
+    # small_rna_pirna: true                 # default: off for plants and fungi, on otherwise
 
 # Optional overrides; these assay-appropriate defaults are shown explicitly.
 # Optional opportunistic screen. A negative shallow screen never excludes contamination.
@@ -47,6 +52,14 @@ mycoplasma_screen:
 #     GRCz12ab: /path/to/GRCz12ab/index
 #     TAIR10: /path/to/TAIR10/index
 #     sacCer3: /path/to/sacCer3/index
+#   # Short inserts (<=50 nt) are accepted only if a chance match across the whole
+#   # panel is rarer than this rate; 0.01 means exact matches from 21 nt with the
+#   # nine genomes above (docs/SPECIES_SCREEN.md).
+#   random_match_rate: 0.01
+
+# Optional miRBase mature sequences shared by every reference (RNA-seq small RNA QC).
+# small_rna:
+#   mirbase_mature: /path/to/mature.fa
 
 # Optional spike-in quantification. The index must contain both host and spike-in
 # contigs. Prefix spike-in contigs consistently and match them with the regex.
@@ -75,6 +88,7 @@ samples:
   #   fastq: [/path/to/rna_sample.fastq.gz]
   #   type: rnaseq  # use clip for CLIP-like exploratory sequence preferences
   #   reference: hg38
+  #   small_rna: auto  # on / off; auto runs when most units are 18-35 nt
   inputA:
     fastq:
       - /path/to/inputA.fastq.gz

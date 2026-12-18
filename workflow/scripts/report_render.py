@@ -10,7 +10,7 @@ from pathlib import Path
 from qc_definitions import profile as metric_profile, configured_params
 from qc_plot_metrics import svg_size_trace
 from qc_reference_guide import reference_notes_html
-from report_palette import scope_color
+from report_palette import WIDE_SCOPES, scope_color
 from report_brand import brand_bar, copy_mark, favicon
 from report_export import add_pdf_export
 from report_provenance import RELEASE_VERSION, analysis_record, analysis_label
@@ -19,7 +19,7 @@ from species_composition import render as render_species
 from library_sequences import FAMILIES
 from library_scopes import detected_index_pairs
 from qc_analysis import build_sublibrary_gene_profile, read_numbers, read_scope_profiles, svg_bars, sam_primary_records, base_unit_id, json_dump, read_index_assignments, resolve_chromosome_sets, read_chrom_sizes, write_library_size_assets, write_karyoploter, load_gene_annotation
-from report_metrics import COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
+from report_metrics import table_label_script, COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_overview_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
 
 def library_structure_html(metric, adapter_summary=None, unit_rows=None, rna_summary=None):
     from report_library_structure import library_structure_html as render_structure
@@ -37,7 +37,9 @@ def identity_panel_html(metric, pairing, pairs, unit_rows=None, *, show_support_
         if row.get('assignment_status') == 'assigned' and row.get('scope_id') and row.get('family'):
             families[row['scope_id']][row['family']] += 1
     mode=str(pairing.get("mode","unresolved"))
-    mode_label=mode.replace("_"," ").title()
+    mode_label=mode.replace("_"," ").capitalize()
+    # Green says the index structure is resolved; an unresolved mix is not a pass.
+    mode_class='mode-badge' if mode in {'single_library', 'multiplexed_library'} else 'mode-badge mode-neutral'
     if mode == 'single_library' and len(pairs or ()) > 1:
         mode_label = 'Dominant library'
     top=pairing.get("top_pair_fraction")
@@ -79,13 +81,16 @@ def identity_panel_html(metric, pairing, pairs, unit_rows=None, *, show_support_
                           f'An index pair is dominant when it accounts for at least {threshold:.0%} '
                           'of index-informative units. Every detected sublibrary retains independent QC, '
                           'including minor and low-depth sublibraries.</p></details>')
-    return ("<div class='identity-panel'><section class='identity-card'><h3>Library identity</h3><div class='identity-grid'>"
+    # A long index table gets the full width below the identity card, instead of leaving a tall empty column beside it.
+    # The marker sits on the panel: the portal finds the index table by its exact markup to add the names column and "Edit names".
+    stacked = ' identity-stacked' if len(pair_rows) > 8 else ''
+    return (f"<div class='identity-panel{stacked}'><section class='identity-card'><h3>Library identity</h3><div class='identity-grid'>"
             f"<div class='identity-item'><small>Reference assembly</small><strong>{html.escape(str(metric.get('reference_assembly','unspecified')))}</strong></div>"
-            f"<div class='identity-item'><small>Assay</small><strong>{html.escape({'chromatin':'Chromatin','microc':'Micro-C'}.get(metric.get('assay'),str(metric.get('assay','unknown'))))}</strong></div>"
-            f"<div class='identity-item'><small>Library mode</small><span class='mode-badge'>{html.escape(mode_label)}</span></div>"
+            f"<div class='identity-item'><small>Assay</small><strong>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq','clip':'CLIP-seq'}.get(metric.get('assay'),str(metric.get('assay','unknown'))))}</strong></div>"
+            f"<div class='identity-item'><small>Library mode</small><span class='{mode_class}'>{html.escape(mode_label)}</span></div>"
             f"<div class='identity-item'><small>Top-pair percentage</small><strong>{html.escape(top_text)}</strong></div></div>"
             f"<div class='cutoff-note'>{note}{classification}</div></section>"
-            "<section class='identity-card'><h3>Physical indexes</h3><div class='pair-table-scroll' tabindex='0' aria-label='Physical indexes'><table class='pair-table'><tr><th>Library</th><th>Adapter</th><th>i5</th><th>i7</th><th title='Among index-informative units'>Percentage</th></tr>"
+            f"<section class='identity-card'><h3>Physical indexes</h3><div class='pair-table-scroll' tabindex='0' aria-label='Physical indexes'><table class='pair-table'><tr><th>Library</th><th>Adapter</th><th>i5</th><th>i7</th><th title='Among index-informative units'>Percentage</th></tr>"
             + "".join(pair_rows) + "</table></div></section></div>")
 
 
@@ -95,7 +100,7 @@ def profile_scope_html(label, raw_name, insert_name, region_name, karyotype_name
     def card(name, alt, extra_class=''):
         name = html.escape(name, quote=True)
         alt = html.escape(alt, quote=True)
-        return f"<figure class='plot-card {extra_class}'><a href='assets/{name}' target='_blank' rel='noopener'><img src='assets/{name}' alt='{alt}'></a><figcaption class='figure-link'><a href='assets/{name}' target='_blank' rel='noopener'>Open figure ↗</a></figcaption></figure>"
+        return f"<figure class='plot-card {extra_class}'><a href='assets/{name}' target='_blank' rel='noopener'><img loading='lazy' decoding='async' src='assets/{name}' alt='{alt}'></a><figcaption class='figure-link'><a href='assets/{name}' target='_blank' rel='noopener'>Open figure ↗</a></figcaption></figure>"
     assets = full_library_assets
     info = assets['model_summary']
     offsets = info['adapter_offsets_bp']
@@ -126,16 +131,37 @@ def profile_scope_html(label, raw_name, insert_name, region_name, karyotype_name
             (f"<div class='plots analysis-plots'>{analysis}</div>" if analysis else '') +
             "<details class='chromosome-detail'><summary>Chromosome coverage · auxiliary diagnostic</summary>"
             "<p>Inspect broad coverage imbalance and isolated concentration. Gene density and shallow coverage alone cannot establish target-specific enrichment or copy-number changes.</p>"
-            f"<img src='assets/{html.escape(karyotype_name, quote=True)}' alt='Mapped reads by chromosome karyotype'>{mitochondrial_html}</details></section>")
+            f"<img loading='lazy' decoding='async' src='assets/{html.escape(karyotype_name, quote=True)}' alt='Mapped reads by chromosome karyotype'>{mitochondrial_html}</details></section>")
+
+
+MYCOPLASMA_KEYS = ["mycoplasma_status", "mycoplasma_screened_reads", "mycoplasma_qualifying_reads",
+                   "mycoplasma_qualifying_loci", "mycoplasma_qualifying_fraction"]
+SPIKE_KEYS = ["spike_in_status", "spike_in_screened_reads", "spike_in_reads", "spike_in_fraction"]
+
+
+def screening_html(scopes, include_spike=True):
+    """Contamination screening, the same section for every assay.
+
+    Spike-in rows are left out when the report has its own spike-in section. With many sublibraries
+    and no signal anywhere, one sentence replaces a table of zeros and the table folds.
+    """
+    table = scoped_table_html(scopes, MYCOPLASMA_KEYS + (SPIKE_KEYS if include_spike else []), {})
+    note = "<p class='muted'>Not configured = not run. No signal detected applies only to the screened inserts."
+    note += (" Foreign-sequence hits may include spike-in.</p>" if include_spike else "</p>")
+    clear = all(scope.get("mycoplasma_qualifying_reads") == 0 and (scope.get("mycoplasma_screened_reads") or 0) > 0 for scope in scopes)
+    if len(scopes) - 1 > WIDE_SCOPES and clear:
+        screened = scopes[0]["mycoplasma_screened_reads"]
+        body = (f"<p class='screen-clear'><span class='light green' aria-hidden='true'></span>No Mycoplasma signal in the total library "
+                f"or in any of {len(scopes) - 1:,} sublibraries ({screened:,} inserts screened).</p>"
+                f"<details><summary>Screening values for each sublibrary</summary>{table}</details>")
+    else:
+        body = table
+    return "<section class='report-section' id='contamination'><h2>Contamination screening</h2>" + body + note + "</section>"
 
 
 def rna_screening_html(scopes):
-    """Keep screening results visible when RNA replaces the generic assay panel."""
-    keys = ["mycoplasma_status", "mycoplasma_screened_reads", "mycoplasma_qualifying_reads",
-            "mycoplasma_qualifying_fraction", "spike_in_status", "spike_in_screened_reads", "spike_in_reads", "spike_in_fraction"]
-    return ("<section class='report-section' id='contamination'><h2>Contamination screening</h2>"
-            + scoped_table_html(scopes, keys, {})
-            + "<p class='muted'>Not configured = not run. No signal detected applies only to the screened inserts. Foreign-sequence hits may include spike-in.</p></section>")
+    """Kept for callers of the earlier RNA-only section."""
+    return screening_html(scopes)
 
 
 def ecoli_calibration_note_html(screen):
@@ -159,12 +185,6 @@ def ecoli_calibration_note_html(screen):
 
 def extension_report_html(out, sample, scopes, metric):
     sections=[]
-    if metric["assay"] in {"rnaseq", "clip"}:
-        align_path = out / "qc/rna_alignment" / f"{sample}.json"
-        if align_path.exists():
-            evidence = json.loads(align_path.read_text())
-            peak = evidence.get("peak_child_rss_kib", 0) / 1024**2
-            sections.append(f"<details class='metric-group' id='rna-alignment'><summary>Alignment settings and provenance</summary><p>STARlong {html.escape(str(evidence.get('version', '')))} · maximum insert {evidence.get('maximum_insert_bp', 0):,} bp · peak mapper/sorter RSS {peak:.2f} GiB. BAM sorting uses a separate 256 MiB buffer.</p><p><a href='../qc/rna_alignment/{sample}.json'>Settings and alignment counts</a> · <a href='../qc/rna_preparation/{sample}.json'>Technical preparation evidence</a></p></details>")
     screen_path=out/"qc"/"spike_in"/f"{sample}.json"
     if screen_path.exists():
         screen=json.loads(screen_path.read_text())
@@ -180,11 +200,11 @@ def extension_report_html(out, sample, scopes, metric):
                     light="amber" if status in {"CANDIDATE_SIGNAL","TRACE"} else "gray"
                     fraction=display_value("spike_in_fraction",candidate.get("fraction"),{})
                     tooltip="Same species as the host; a spike-in cannot be distinguished" if status=="HOST_NOT_DISTINGUISHABLE" else "No spike-in was declared. This is sequence evidence only; a positive signal may have another source."
-                    rows.append(f"<tr><td>{label}</td><td>{html.escape(candidate['role'].replace('_',' '))}</td><td>{fmt(candidate.get('reads'))}</td><td>{fraction}</td><td>{fmt(candidate.get('loci'))}</td><td>{metric_reading_html(status,light,tooltip)}</td></tr>")
+                    rows.append(f"<tr><td>{label}</td><td>{html.escape({'spikein_candidate': 'Spike-in candidate', 'sequencing_control': 'Sequencing control'}.get(candidate['role'], candidate['role'].replace('_',' ').capitalize()))}</td><td>{fmt(candidate.get('reads'))}</td><td>{fraction}</td><td>{fmt(candidate.get('loci'))}</td><td>{metric_reading_html(status,light,tooltip)}</td></tr>")
                 declaration="Spike-in was declared in the sample configuration." if screen.get("declared_spike_in") else "No spike-in was declared in the sample configuration."
                 tip=declaration+" Candidate signals are exploratory foreign-sequence evidence; they do not establish intentional spike-in. Host, candidate species and microbial decoys compete in one reference. Same-species spike-in and unlisted synthetic standards are not identifiable by this panel."
                 scoped_screen=scoped_table_html(scopes,["spike_in_status","spike_in_screened_reads","spike_in_reads","spike_in_fraction"],{}) if len(scopes)>1 else ""
-                sections.append("<section class='report-section' id='spike-screen'><h2>Spike-in candidate screen <span class='metric-tip info-icon' tabindex='0' data-tip='"+html.escape(tip,quote=True)+"'>?</span></h2><p class='muted'>"+fmt(screen.get("screened_reads"))+" screened inserts · "+("Spike-in declared" if screen.get("declared_spike_in") else "No spike-in declared")+"</p><div class='table-scroll'><table><tr><th>Reference candidate</th><th>Role</th><th>Insert count</th><th>Fraction</th><th title='Distinct 100-bp reference windows with qualifying alignments'>Locus count</th><th>Result</th></tr>"+''.join(rows)+"</table></div>"+ecoli_calibration_note_html(screen)+scoped_screen+"</section>")
+                sections.append("<section class='report-section' id='spike-screen'><h2>Spike-in candidate screen <span class='metric-tip info-icon' tabindex='0' data-tip='"+html.escape(tip,quote=True)+"'>?</span></h2><p class='muted'>"+f"{screen.get('screened_reads') or 0:,}"+" screened inserts · "+("Spike-in declared" if screen.get("declared_spike_in") else "No spike-in declared")+"</p><div class='table-scroll'><table><tr><th>Reference candidate</th><th>Role</th><th>Insert count</th><th>Fraction</th><th title='Distinct 100-bp reference windows with qualifying alignments'>Locus count</th><th>Result</th></tr>"+''.join(rows)+"</table></div>"+ecoli_calibration_note_html(screen)+scoped_screen+"</section>")
 
     return ''.join(sections)
 
@@ -265,6 +285,10 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
         matrix = out/'qc/gene_profile'/f'{sample}.matrix.gz'
         if matrix.is_file():
             save_profile(matrix, matrix.with_name(f'{sample}.profile.tsv'), matrix.with_name(f'{sample}.profile.json'))
+            from report_profiles import total_gene_profile_svg
+            redrawn = total_gene_profile_svg(matrix.with_name(f'{sample}.profile.tsv'), matrix.with_name(f'{sample}.profile.json'))
+            if redrawn:
+                gene_profile_asset.write_text(redrawn)
         if metric.get("sub_libraries"):
             genes_path=report_gene_bed
             profile_threads=int(report_params.get("gene_profile_sublibrary_threads", min(16, os.cpu_count() or 2)))
@@ -276,6 +300,8 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
                 scope_id=sub_scope["scope_id"]
                 cached_asset=out/"reports"/"assets"/f"{sample}.{scope_id}.TSS_TES.svg"
                 if getattr(args, "reuse_plot_assets", False) and cached_asset.exists():
+                    from report_refresh import refresh_gene_profile_color
+                    refresh_gene_profile_color(cached_asset, scope_id)
                     gene_profile_assets[scope_id]=cached_asset
                     continue
                 gene_profile_assets[scope_id]=build_sublibrary_gene_profile(
@@ -338,7 +364,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
             distance_asset=out/"reports"/"assets"/f"{sample}.{scope['scope_id']}.contact_distances.svg"
             distance_asset.write_text(svg_bars(["<1 kb", "1-10 kb", "10-100 kb", ">=100 kb", "trans"],
                 [scope.get(k,0) for k in ["cis_lt1kb","cis_1_10kb","cis_10_100kb","cis_ge100kb","trans_contacts"]],
-                f"{scope.get('scope_name',scope['scope_id'])}: contact counts (not P(s))"))
+                f"{scope.get('scope_name',scope['scope_id'])}: contacts by genomic distance"))
         microc = prepare_microc_profiles(sample, scopes, out/'qc', out/'reports/assets', 'assets/', '../qc')
     profiles_html = render_profiles_card(sample, scopes, profile_sections, out/'reports/assets', out/'qc/gene_profile',
                                          rna_summary=rna_summary, microc=microc)
@@ -346,20 +372,27 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
                          [('pairtools', 'Pairtools'), ('ligation', 'Ligation'), ('mnase', 'MNase')]
                          if microc and key in microc.section_ids)
     pairing=metric.get("index_pairing",{}); pairs=detected_index_pairs(pairing)
-    top=''.join(traffic_html(x, ranges, metric["assay"]) for x in scopes)
+    top=traffic_overview_html(scopes, ranges, metric["assay"])
+    # Too few reads for any percentage below to mean much: say so before the reader starts interpreting them.
+    settings = metric.get("metric_settings") or metric_profile()
+    minimum_reads = max(settings.get("minimum_raw_reads", 0), (ranges.get("raw_reads") or {}).get("min") or 0)
+    low_data = ""
+    if metric["raw_reads"] < minimum_reads:
+        low_data = (f"<div class='report-alert' role='note'><strong>Too few reads to interpret.</strong> This library has "
+                    f"{metric['raw_reads']:,} raw molecules; at least {minimum_reads:,} are needed. Percentages, profiles and "
+                    "screens below rest on very few reads and can change completely with more sequencing.</div>")
     from report_sublibrary import render_sublibrary_composition
     mixture_html = render_sublibrary_composition(metric)
     ont_keys=["raw_reads","sequencing_yield_call","mean_read_q","raw_median_bp","raw_n50_bp","complete_read_rate"]
     library_keys=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["outer_complete_units","outer_complete_unit_rate","index_assignment_rate","index_ambiguous_fraction","index_unassigned_fraction","unreconstructed_probable_dimer_reads","adapter_dimer_unit_rate","concatemer_rate","insert_median_bp","library_units","units_per_complete_read","mappable_library_units","canonical_adapter_dimer_units","probable_adapter_dimer_units","adapter_dimer_rate","raw_structure_dimer_rate","adapter_dimer_call","primary_mapping_rate"]
-    screen_keys=["mycoplasma_status","mycoplasma_screened_reads","mycoplasma_qualifying_reads","mycoplasma_qualifying_loci","mycoplasma_qualifying_fraction"]
     if metric["assay"]=="chromatin":
-        type_specific_keys=[*COLLISION_ROWS,"collision_contributing_molecules","usable_fragments","usable_fragment_rate","mitochondrial_fraction"]+screen_keys
+        type_specific_keys=[*COLLISION_ROWS,"collision_contributing_molecules","usable_fragments","usable_fragment_rate","mitochondrial_fraction"]
         type_specific_title="Chromatin QC"
     elif metric["assay"] in {"rnaseq", "clip"}:
-        type_specific_keys=["usable_fragments","usable_fragment_rate","mitochondrial_fraction"]+screen_keys
+        type_specific_keys=["usable_fragments","usable_fragment_rate","mitochondrial_fraction"]
         type_specific_title="RNA alignment QC · beta"
     else:
-        type_specific_keys=["unique_valid_contacts","cis_ratio","long_range_cis_fraction","valid_contact_rate"]+screen_keys
+        type_specific_keys=["unique_valid_contacts","cis_ratio","long_range_cis_fraction","valid_contact_rate"]
         type_specific_title="Micro-C QC"
     ont_table=scoped_table_html(scopes,ont_keys,ranges)
     library_key_metrics=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["adapter_dimer_call","adapter_dimer_rate","insert_median_bp","outer_complete_unit_rate","index_assignment_rate","primary_mapping_rate","mappable_library_units"]
@@ -374,25 +407,23 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     species_file = out / "qc/species_composition" / f"{sample}.json"
     species_html = ""
     if cfg.get("species_composition", {}).get("indexes"):
-        species_html = render_species(json.loads(species_file.read_text()))
-    small_html = ""
-    if (rna_summary or {}).get('small_rna'):
-        from small_rna_report import render as render_small_rna
-        small_html = render_small_rna(rna_summary['small_rna'],
-            {s['scope_id']: s.get('scope_name') for s in scopes}, f"../qc/rna/{sample}")
+        species_html = render_species(json.loads(species_file.read_text()),
+                                      {s['scope_id']: s.get('scope_name', s['scope_id']) for s in scopes[1:]})
     rna_html = ""
     if metric['assay'] in {'rnaseq', 'clip'}:
         from rna_report import render_rna_section
         rna_html = render_rna_section(out / "qc/rna" / sample / "summary.json", f"../qc/rna/{sample}",
                                       scope_labels={s['scope_id']: s.get('scope_name', s['scope_id']) for s in scopes})
-    screen_html = rna_screening_html(scopes) if rna_html else ""
+    spike_path = out/'qc/spike_in'/f'{sample}.json'
+    spike_section = spike_path.exists() and json.loads(spike_path.read_text()).get('mode') == 'auto'
+    screen_html = screening_html(scopes, include_spike=not spike_section)
     assay_html = "" if rna_html else (f"<section class='report-section' id='assay-qc'><h2>{type_specific_title}</h2>{type_specific_table}<details><summary>Assay interpretation</summary><p>{html.escape(metric.get('classification_note',''))}</p></details>" +
                 funnel_details + "</section>")
     report=f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{sample} · ONT-LibQC</title>{favicon("assets/ont-libqc-mark.svg")}<style id="report-base-style">{REPORT_CSS}</style></head><body>
 {brand_bar("assets/ont-libqc-mark.svg")}
 <header class='report-hero'><h1 class='sample-name'>{html.escape(sample)}</h1><div class='hero-meta'><span>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq · beta','clip':'CLIP-seq · beta'}.get(metric['assay'],metric['assay']))}</span><span>{html.escape(report_assembly)}</span><span>{metric['raw_reads']:,} raw molecules</span><span class="report-version" title="Report release and original analysis date">{html.escape(definition_label)}</span></div></header>
-<nav class='report-nav'>{"<a href='#species-composition'>Species</a>" if species_html else ""}<a href='#sequencing'>Sequencing</a><a href='#library-shape'>Library quality</a>{"<a href='#small-rna'>Small RNA</a>" if small_html else ""}<a href='#profiles'>{"Size &amp; Micro-C QC" if microc else "Size &amp; profiles"}</a>{"<a href='#rna-qc'>RNA QC · beta</a><a href='#contamination'>Contamination</a>" if rna_html else ""}{"" if rna_html else "<a href='#assay-qc'>Assay metrics</a>"}{"<a href='#custom-regions'>Custom regions</a>" if custom_html else ""}{microc_nav}{"<a href='#spike-screen'>Spike-in screen</a>" if metric.get('spike_in_mode')=='auto' or json.loads((out/'qc/spike_in'/f'{sample}.json').read_text()).get('mode')=='auto' else ''}<a href='../summary/index.html'>All samples</a></nav>
-<div class='traffic-grid'>{top}</div>
+<nav class='report-nav' aria-label='Report sections'>{"<a href='#species-composition'>Species</a>" if species_html else ""}<a href='#sequencing'>Sequencing</a><a href='#library-shape'>Library quality</a><a href='#profiles'>{"Size &amp; Micro-C QC" if microc else "Size profiles" if rna_html else "Size &amp; profiles"}</a>{microc_nav}{"<a href='#rna-qc'>RNA QC · beta</a>" if rna_html else ""}{"" if rna_html else "<a href='#assay-qc'>Assay metrics</a>"}{"<a href='#custom-regions'>Custom regions</a>" if custom_html else ""}<a href='#contamination'>Contamination</a>{"<a href='#spike-screen'>Spike-in screen</a>" if spike_section else ''}<a href='../summary/index.html'>All samples</a></nav>
+{low_data}{top}
 {mixture_html}
 {species_html}
 <section class='report-section' id='sequencing'><h2>ONT sequencing</h2>{ont_table}</section>
@@ -403,17 +434,18 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
 {reference_notes_html()}
 <details><summary>Size and adapter interpretation</summary><p>The 120–170 bp raw-size window is supportive only. Dimer-like units have a ≤{fmt(metric.get('adapter_dimer_max_bp'))}-bp central gap. Unreconstructed template matches remain candidates; resolved 11–50 bp inserts are retained. Full-library sizes include expected outer adapters and inferred physical indexes, including units with undetected outer handles. The main profile weights each recovered unit by its modeled full-library length; count-based profiles are expandable. Curves are conditional on sequencing and adapter recovery and do not measure TapeStation fluorescence or NGS molarity.</p></details>
 </section>
-{small_html}
 {profiles_html}
 {rna_html}
-{screen_html}
 {assay_html}
-{custom_html}{extension_report_html(out, sample, scopes, metric)}
+{custom_html}
+{screen_html}
+{extension_report_html(out, sample, scopes, metric)}
 <footer class='report-footer'><details><summary>Methods &amp; interpretation</summary><div class='report-explanation'><ul>{"<li><strong>Chromatin alignment:</strong> Local alignment; ≥30 aligned bp and ≥80% insert coverage. Sequence-supported terminal foldbacks are trimmed only after end-to-end remapping confirms the same locus. MAPQ threshold: ≥"+str(report_mapq)+".</li>" if metric.get('alignment_method') else ''}<li><strong>Reference values</strong> distinguish local screening settings, biological context and statistical expectations.</li><li><strong>Gene profiles:</strong> chromatin TSS–TES profiles use CPM; RNA profiles use per-gene exonic coverage normalization, detailed in the RNA section. SEM is across contributing genes, not biological replicates.</li><li><strong>Genomic distribution:</strong> chromatin uses mapped alignments, Micro-C uses endpoint legs, and RNA region fractions use aligned reference bases excluding skipped introns and deletions.</li><li><strong>Duplicates:</strong> Pairtools marks sample-level coordinate duplicates as DD. Shallow sequencing does not estimate PCR duplication or library complexity. Native Micro-C contact deduplication is an internal validity filter.</li></ul></div></details><p><a href='../summary/index.html'>All samples</a> · <a href='../qc/adapters/{sample}.reads.tsv.gz'>Adapter table</a> · <a href='../qc/adapters/{sample}.index_assignments.tsv.gz'>Index assignments</a></p></footer>{REPORT_TOOLTIP_SCRIPT}</body></html>"""
     if rna_summary is not None:
         from rna_report import color_transcript_assets
         report = color_transcript_assets(report, sample, scopes, rna_summary, out/'qc/rna'/sample,
                                          out/'reports/assets', f'../qc/rna/{sample}', 'assets/')
+    report = report.replace('</body>', table_label_script(scopes[1:]) + '</body>', 1)
     (out/"reports"/f"{sample}.html").write_text(add_pdf_export(report))
     return metric
 

@@ -54,17 +54,46 @@ def small_rna_mode(wc):
     return str(value)
 
 
-def small_rna_panel(wc):
-    panel = reference_for(wc.sample).get("small_rna_panel")
-    mode = small_rna_mode(wc)
-    return [panel] if panel and assay(wc.sample) == "rnaseq" and mode != "off" else []
+def small_rna_resources(wc):
+    """Generic resources: host Bowtie 2 index, RepeatMasker table and miRBase mature sequences."""
+    if assay(wc.sample) != "rnaseq" or small_rna_mode(wc) == "off":
+        return {}
+    ref = reference_for(wc.sample)
+    shared = config.get("small_rna", {})
+    files = {"repeatmasker": ref.get("repeatmasker"), "mirbase": ref.get("mirbase_mature", shared.get("mirbase_mature"))}
+    return {key: value for key, value in files.items() if value}
+
+
+def small_rna_args(wc):
+    if assay(wc.sample) != "rnaseq" or small_rna_mode(wc) == "off":
+        return []
+    ref = reference_for(wc.sample)
+    args = ["--small-rna-genome", ref.get("bowtie2_index", ""), "--bowtie2", Bowtie2]
+    for key, value in small_rna_resources(wc).items():
+        args += ["--" + key, value]
+    if ref.get("small_rna_mirbase_species"):
+        args += ["--mirbase-species", ref["small_rna_mirbase_species"]]
+    pirna = ref.get("small_rna_pirna", "auto")
+    if isinstance(pirna, bool):
+        pirna = "on" if pirna else "off"
+    args += ["--small-rna-pirna", str(pirna),
+             "--random-match-rate", str(config.get("species_composition", {}).get("random_match_rate", 0.01))]
+    return args
+
+
+def species_calls_input(wc):
+    """Per-unit species calls colour the RNA family and region bars when a panel is configured."""
+    if config.get("species_composition", {}).get("indexes"):
+        return [f"{OUT}/qc/species_composition/{wc.sample}.units.tsv.gz"]
+    return []
 
 
 rule rna_qc:
     input:
         script="workflow/scripts/rna_qc.py",
         small_script="workflow/scripts/small_rna.py",
-        small_panel=small_rna_panel,
+        small_resources=lambda wc: list(small_rna_resources(wc).values()),
+        engine="workflow/scripts/species_screen.py",
         palette="workflow/scripts/report_palette.py",
         motifs="workflow/scripts/rna_motifs.py",
         sequences="workflow/scripts/library_sequences.py",
@@ -78,8 +107,10 @@ rule rna_qc:
         preparation_units=f"{OUT}/qc/rna_preparation/{{sample}}.units.tsv.gz",
         source_units=f"{OUT}/qc/rna_sources/{{sample}}.units.tsv.gz",
         source_summary=f"{OUT}/qc/rna_sources/{{sample}}.json",
+        species=species_calls_input,
     output:
         evidence=temp(directory(f"{OUT}/qc/rna/{{sample}}")),
+    threads: 4
     log:
         f"{OUT}/logs/rna/{{sample}}.log"
     wildcard_constraints:
@@ -88,9 +119,8 @@ rule rna_qc:
         python=PYTHON,
         samtools=SAMTOOLS,
         small=small_rna_mode,
-        small_args=lambda wc: ["--small-rna-panel", *small_rna_panel(wc),
-                              "--small-rna-genome", reference_for(wc.sample).get("bowtie2_index", ""),
-                              "--bowtie2", Bowtie2] if small_rna_panel(wc) else [],
+        small_args=small_rna_args,
+        species=lambda wc, input: ["--species-calls", input.species[0]] if input.species else [],
         assay=lambda wc: assay(wc.sample),
         mapq=MAPQ,
         assembly=lambda wc: str(reference_for(wc.sample).get("assembly", reference_name(wc.sample))),
@@ -104,5 +134,5 @@ rule rna_qc:
           --index-assignments {input.assignments:q} --preparation-json {input.preparation:q} --assembly {params.assembly:q} \
           --preparation-tsv {input.preparation_units:q} --source-assignments {input.source_units:q} --source-summary {input.source_summary:q} \
           --sample {wildcards.sample:q} --assay {params.assay:q} --out-dir {output.evidence:q} \
-          --small-rna {params.small:q} {params.small_args:q} --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
+          --small-rna {params.small:q} {params.small_args:q} {params.species:q} --threads {threads} --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
         """

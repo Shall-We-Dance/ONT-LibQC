@@ -11,6 +11,9 @@
  const scaleBp = Number(axis.dataset.scaleBp);
  const logSpan = Number(axis.dataset.logSpan);
  const lines = [...chart.querySelectorAll('polyline[data-scope]')];
+ // Dense plots reveal the selected peak without crossing leader lines.
+ const dense = lines.length > 6;
+ if (dense) chart.classList.add('many-traces');
  const markers = lines.map(line => {
   const dot = document.createElement('i');
   dot.className = 'profile-size-dot';
@@ -71,6 +74,7 @@
 
  let pinned=null, pointerType=null;
  function show(scope){
+  if (dense) chart.classList.toggle("has-selection", !!scope);
   for(const node of [...buttons,...traces])node.classList.toggle('is-dimmed',!!scope&&node.dataset.scope!==scope);
   for(const b of buttons){
    b.setAttribute('aria-pressed',String(b.dataset.scope===pinned));

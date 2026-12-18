@@ -1,6 +1,8 @@
 """Sequence-aware library diagrams from saved reconstruction evidence."""
 from collections import Counter
 import html
+
+from report_palette import WIDE_SCOPES
 from library_structure import normalize_structure, umi_lengths, handles, POSITIONS, adapter_families
 from library_scopes import detected_index_pairs
 
@@ -168,7 +170,10 @@ def library_structure_html(metric, adapter_summary=None, unit_rows=None, *, adap
                 diagram(rows),
                 "<p class='library-diagram-note'>i5/i7 show resolved index sequences. Short arrows mark read starts and directions, not read lengths. Full P5/P7 and adapter sequences are listed below.</p>"]
     if has_subs:
-        sections.append("<div class='library-sublibraries'><h3>Resolved sublibraries</h3>")
+        # The diagrams differ only in their index sequences, which the Physical indexes table lists.
+        folded = len(pairs) > WIDE_SCOPES
+        sections.append(f"<details class='library-sublibraries library-sublibraries-fold'><summary>Structure of each sublibrary<small>{len(pairs):,} diagrams; they differ only in the index sequences</small></summary>"
+                        if folded else "<div class='library-sublibraries'><h3>Resolved sublibraries</h3>")
         sub_metrics = {s.get('scope_id'): s for s in metric.get('sub_libraries', [])}
         for pair in pairs:
             scope = pair.get('scope_id')
@@ -178,7 +183,7 @@ def library_structure_html(metric, adapter_summary=None, unit_rows=None, *, adap
             share = count / metric['library_units'] if metric.get('library_units') else None
             support = f"{count:,} assigned units" + (f" · {share:.1%} of all units" if share is not None else '')
             sections.append(f"<section class='library-sublibrary'><header><h4>{_escape(label)}</h4><span>{support}</span></header>{diagram(subset, pair, label)}</section>")
-        sections.append("</div>")
+        sections.append("</details>" if folded else "</div>")
     if lengths:
         umi = metric.get('umi_summary') or summary.get('umi_summary', {})
         sections.append("<div class='library-umi-summary'><strong>UMI extraction</strong><div class='library-umi-counts'>" + ''.join(
