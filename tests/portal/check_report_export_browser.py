@@ -257,25 +257,32 @@ def check_report(browser, origin, sample, engine):
 
 
 def check_profile_navigation(browser, root):
-    page = browser.new_page()
-    try:
-        page.goto((root/'samples/HL240.html').as_uri())
-        page.add_style_tag(content='html{scroll-behavior:auto}')
-        for width in (1400, 390):
-            page.set_viewport_size({'width':width, 'height':900})
-            page.evaluate('window.scrollTo(0, 0)')
-            link = page.locator('.report-nav a[href="#profiles"]')
-            link.click()
-            page.wait_for_selector('.report-nav a[href="#profiles"][aria-current]', timeout=3000)
-            assert link.evaluate("""link => {
+    for width in (1400, 390):
+        # A fresh page prevents the previous viewport's hash and observer state
+        # from satisfying the next navigation check before the new scroll ends.
+        page = browser.new_page(viewport={'width': width, 'height': 900})
+        try:
+            page.goto((root/'samples/HL240.html').as_uri())
+            page.add_style_tag(content='html{scroll-behavior:auto}')
+            page.evaluate("""async () => {
+                await document.fonts.ready;
+                await Promise.all(Array.from(document.images, img => {
+                    img.loading = 'eager';
+                    return img.decode();
+                }));
+            }""")
+            page.locator('.report-nav a[href="#profiles"]').click()
+            page.wait_for_function("""() => {
+                const link = document.querySelector('.report-nav a[href="#profiles"][aria-current]');
+                if (!link) return false;
                 const line = getComputedStyle(link, '::before');
                 const top = document.getElementById('profiles').getBoundingClientRect().top;
                 return getComputedStyle(link).boxShadow === 'none' && line.height === '2px'
                     && parseFloat(line.width) < link.clientWidth
                     && top >= link.closest('nav').getBoundingClientRect().bottom && top <= 91;
-            }""")
-    finally:
-        page.close()
+            }""", timeout=5000)
+        finally:
+            page.close()
 
 
 def check_refreshed_layout(browser, original, refreshed, repeated, sample):
