@@ -1,56 +1,62 @@
 # RNA-seq and CLIP-seq QC · beta
 
-These modes analyze ONT reads of **completed NGS libraries**. The workflow reconstructs adapter-bounded library inserts before splice-aware alignment. An ONT molecule can contain several library units; observed units, genomic alignments and inferred original RNA molecules are different counting units. This release does not implement direct-RNA basecalling or full-length transcript discovery.
+These modes analyze ONT reads of **finished NGS libraries**. The workflow first rebuilds each library insert from its adapters, then aligns it with a splice-aware aligner. One ONT read can hold several library units, so three things are counted separately: library units, genomic alignments and the original RNA molecules they came from. This is QC for short-read libraries; direct RNA sequencing and full-length transcript discovery are outside its scope.
 
-Select **RNA-seq · beta** or **CLIP-seq · beta**, provide FASTQ and a prepared reference, and use automatic library-structure detection unless an optional override is needed. Chemistry, selection method, target protein and strandedness are not required inputs. Results describe the evidence available in the reads; a low rRNA fraction, terminal A runs or a 3′-biased profile cannot uniquely identify the original preparation protocol.
+Select **RNA-seq · beta** or **CLIP-seq · beta**, provide a FASTQ and a prepared reference, and leave library structure on automatic detection unless you need to override it. You don't have to enter the chemistry, selection method, target protein or strandedness. The report describes what is in the reads and does not name the protocol, because a low rRNA fraction, poly(A) ends or 3′ bias each fit more than one.
 
 ## What the report measures
 
-- RNA composition: rRNA, mitochondrial rRNA/mRNA, tRNA, snRNA, snoRNA, protein-coding and other annotated RNA families. Ambiguous family assignments and unassigned reads remain visible. Reference completeness limits these estimates.
-- Transcript regions: exon, intron, intergenic, CDS, 5′UTR and 3′UTR coverage. Counts use aligned blocks; skipped introns and deletion gaps do not contribute covered bases or inflate insert length.
-- Physical strand: sense, antisense, missing orientation and conflicting annotation, using the recovered P5-to-P7 library direction. Informative denominators and a confidence interval accompany the estimate.
-- Splicing: spliced inserts, junction observations and agreement with annotated junctions. Annotation is available to the aligner, so annotated junction support is not independent experimental validation.
-- Coverage: exon-concatenated gene-body profiles, a continuous 5′UTR–CDS–3′UTR metaplot, and supported 5′/3′ coverage imbalance. Insufficient coverage is reported explicitly.
-- Composition concentration: observed gene counts, dominant genes and depth-dependent detection curves. These are library-unit summaries, not quantitative transcript abundance or deduplicated molecule counts.
-- UMI evidence from supported automatic structure detection or a custom configuration: recovery status, exact coordinate/UMI groups and observed collisions. No UMI error correction, deduplication or complexity extrapolation is performed.
+- RNA composition: rRNA, mitochondrial rRNA and mRNA, tRNA, snRNA, snoRNA, protein-coding and other annotated RNA families. Reads with an ambiguous family or no family are shown as their own groups. A family that is missing from the annotation cannot be counted.
+- Transcript regions: coverage of exons, introns, intergenic sequence, CDS, 5′UTR and 3′UTR. Only aligned bases are counted, so skipped introns and deletions add neither coverage nor insert length.
+- Strand: sense, antisense, unknown orientation and conflicting annotation, based on the P5-to-P7 direction of each recovered unit. The estimate comes with the number of informative units and a confidence interval.
+- Splicing: spliced inserts, the junctions seen and how many match annotated junctions. The aligner is given the annotation, so a match shows agreement with it, not independent confirmation of a junction.
+- Coverage: gene-body profiles over concatenated exons, a continuous 5′UTR–CDS–3′UTR metaplot, and 5′/3′ coverage imbalance where there is enough data. When coverage is too low for a panel, the report says so.
+- Gene concentration: genes detected, the dominant genes and how detection grows with depth. These count library units; they are not transcript abundances or deduplicated molecule counts.
+- UMIs, when automatic detection finds a supported layout or you configure one: how many were recovered, groups that share coordinates and UMI, and collisions seen. UMIs are reported as read, with no error correction, deduplication or complexity estimate.
 
-The same analysis is available for resolved index-defined sublibraries. Reports retain uncertain or low-depth outcomes instead of assigning a pass/fail result to every metric.
+Each sublibrary resolved by its indexes gets the same analysis. Where the data are too shallow or unclear for a call, the report says so instead of forcing a pass or fail.
 
 ## RNA source reference evidence
 
-A bundled public panel supplies an additional rRNA check even when reads map poorly to the selected host genome. It contains 66 representative mature rRNA sequences from human, mouse, *Escherichia coli*, *Bacillus subtilis*, *Pseudomonas aeruginosa* and *Staphylococcus aureus*. Human and mouse transcripts come from NCBI RefSeq; bacterial sequences are rRNA features extracted using NCBI assembly annotations. The [panel manifest](../workflow/resources/rna_sources/panel.json) records accessions, source URLs, coordinates, sequence hashes and the complete FASTA hash.
+A small public panel bundled with the workflow gives a second rRNA check, which still works when reads map poorly to the selected genome. It holds 66 representative mature rRNA sequences from human, mouse, *Escherichia coli*, *Bacillus subtilis*, *Pseudomonas aeruginosa* and *Staphylococcus aureus*. The human and mouse sequences come from NCBI RefSeq; the bacterial ones are rRNA features taken from NCBI assembly annotations. The [panel manifest](../workflow/resources/rna_sources/panel.json) lists accessions, source URLs, coordinates, sequence hashes and the hash of the whole FASTA.
 
-Each prepared insert competes across the panel using minimap2. An assignment requires at least 80% query coverage, 85% alignment identity and 30 matching bases. Reference organisms scoring within 95% of the best alignment are retained as ambiguous candidates. Reports preserve the full analysis-input denominator, thresholds and unassigned fraction for each sublibrary. A candidate organism is a reference-sequence match, not a definitive species or contamination diagnosis. This deliberately small panel cannot detect every RNA source, and panel percentages overlap host-genome annotation percentages; they must not be added together. Missing panel data or mapper produce an explicit unavailable result.
+Every prepared insert is aligned to the whole panel with minimap2. To be assigned, an insert needs at least 80% of its length aligned, 85% identity and 30 matching bases. Organisms that score within 95% of the best alignment are kept as ambiguous candidates. For each sublibrary the report gives the number of inserts analyzed, the thresholds and the unassigned fraction.
+
+Two things to keep in mind. The panel is small on purpose: it names the closest of six organisms and cannot see other RNA sources, so read an organism as a candidate. And its percentages count some of the same reads as the genome annotation percentages, so do not add the two together. If the panel files or minimap2 are missing, the panel is shown as unavailable.
 
 ## Automatic internal-tag evidence
 
-Within each resolved index-defined sublibrary, the preparer tests the published GRIP/eCLIP X1 structure in physical P5-to-P7 direction: a five-base random tag, fixed `CCTATAT` or `TGCTATT` barcode, RNA-derived insert, and ten-base P7 random tag. Detection requires enough units, repeated exact barcode support and diverse tags at both ends. Only a supported sublibrary is eligible for automatic trimming; individual uncertain units retain their sequence. Successful units record the P5 random tag and fixed barcode separately, recover the P7 N10 UMI with its quality, and remove the supported technical bases before alignment. Barcode evidence in one index does not activate trimming in another. The measured sequence structure is stronger evidence than a protocol name and does not establish the original chemistry by itself.
+In each sublibrary, the workflow looks for the published GRIP/eCLIP X1 layout, read from P5 to P7: a five-base random tag, a fixed `CCTATAT` or `TGCTATT` barcode, the RNA insert, and a ten-base random tag at the P7 end. The layout is accepted only when there are enough units, the exact barcode recurs, and the random tags at both ends are diverse.
 
-The physical structure is documented in [Sun et al., Nature Chemistry (2022)](https://doi.org/10.1038/s41557-022-01038-4) and its supplementary oligo table; P7 random-mer UMI handling follows the [ENCODE eCLIP protocol](https://www.encodeproject.org/documents/842f7424-5396-424a-a1a3-3f18707c3222/@@download/attachment/eCLIP_SOP_v1.P_110915.pdf). No random bases are inferred merely from low alignment or end composition.
+Trimming is decided per sublibrary: finding the barcode under one index does not switch on trimming under another. In a sublibrary that qualifies, units with the full layout have their technical bases removed before alignment. The P5 random tag and the fixed barcode are recorded separately, and the ten-base P7 tag is kept as the UMI with its base qualities. Units where the layout is unclear keep their full sequence. The call describes the sequences found in the reads; it is not a guess at which kit was used.
+
+The layout is described in [Sun et al., Nature Chemistry (2022)](https://doi.org/10.1038/s41557-022-01038-4) and its supplementary oligo table, and the P7 random tag is handled as a UMI as in the [ENCODE eCLIP protocol](https://www.encodeproject.org/documents/842f7424-5396-424a-a1a3-3f18707c3222/@@download/attachment/eCLIP_SOP_v1.P_110915.pdf). Random tags are trimmed only when this layout is found. Poor alignment or unusual base composition at the ends is not enough.
 
 ## CLIP sequence preferences
 
-CLIP motif discovery uses **HOMER 5.1** (`homer2 denovo`) on technically trimmed, unambiguously gene-assigned inserts oriented to the annotated RNA strand. rRNA and terminal soft-clipped query bases are excluded; hard-clipped records are omitted from motif discovery. Identical oriented sequences are collapsed for motif analysis only; the remaining QC counts are unchanged. At least 100 distinct sequences are required. Discovery searches widths 5, 6 and 8 on the forward RNA strand with eight dinucleotide-preserving shuffles per sequence, one CPU, a maximum of 2,000 sequences / 2 million bases, and a 90-second limit per width. An unavailable or failed engine is reported explicitly.
+Motifs are found with **HOMER 5.1** (`homer2 denovo`). The input is the set of inserts that have had their technical bases trimmed, are assigned to exactly one gene and are turned to the annotated RNA strand. rRNA, soft-clipped bases at the ends and hard-clipped records are left out. Identical sequences are collapsed for the motif search only; all other QC counts are unchanged. The search needs at least 100 distinct sequences. It looks for motifs 5, 6 and 8 bases wide on the forward RNA strand, against eight shuffles of each sequence that preserve its dinucleotide content, with one CPU, at most 2,000 sequences or 2 million bases, and 90 seconds per width. If HOMER is missing or fails, the report says so.
 
-The report shows the leading motif logos, observed sequence support, shuffled-background support and enrichment. Exact consensus matches of at least six bases to a standard adapter (either strand) are flagged as adapter sequence matches, not interpreted as RBP specificity. Native HOMER log10 P values are retained as discovery scores in supporting details and `motifs.tsv`; they are not independent validation or motif-level FDR. Temporary target/background FASTA files are removed after discovery and never enter the downloadable report. FIMO scans supplied motifs and is not used as a de novo discovery replacement. The background does not reproduce IP/input biology or transcript abundance; peak calling, replicate IDR and single-base crosslink calling remain outside this release.
+The report shows the top motif logos with their support in the inserts, their support in the shuffled background and the enrichment. A motif whose consensus matches a standard adapter exactly over six or more bases, on either strand, is flagged as adapter sequence so that it is not mistaken for protein binding. HOMER's own log10 P values are given as discovery scores in the supporting details and in `motifs.tsv`. They rank motifs within one search and are not a false discovery rate. The temporary target and background FASTA files are deleted after the search and are not part of the downloadable report.
 
-RNA/CLIP reports include an always-visible **Contamination screening** section for Mycoplasma and foreign-sequence screening, including total and sublibrary denominators. Previously disabled screens remain explicitly not run. Species-level foreign-sequence evidence remains in the candidate-screen section.
+Keep the limits of this panel in mind. The background is shuffled sequence, so it does not account for transcript abundance or for what an input control would show. Peak calling, replicate IDR and single-base crosslink sites are not part of this release. FIMO scans for motifs you already have and is not used here as a replacement for de novo discovery.
+
+RNA and CLIP reports always show a **Contamination screening** section for the Mycoplasma and foreign-sequence screens, with the number of inserts screened in the total library and in each sublibrary. A screen that was switched off is shown as not run. Per-species results stay in the candidate-screen section.
 
 ## STARlong and memory use
 
-The runner builds **STARlong 2.7.11b** explicitly. The regular STAR executable has a different compiled read-length limit; replacing STARlong with ordinary STAR is not equivalent. Variable-length FASTQ sequences and qualities are retained. The RNA wrapper uses local spliced alignment, reduced indel penalties, bounded seeding/multimapping, and explicit minimum aligned support. Its full command and alignment counts are included in the report.
+The runner image builds **STARlong 2.7.11b**. Use STARlong, not the regular STAR executable, which is compiled with a different read-length limit. Reads keep their full, variable length and their qualities. The RNA wrapper runs local spliced alignment with lower indel penalties, limits on seeding and multimapping, and a minimum aligned length. The full command and the alignment counts are in the report.
 
-References are prepared with suffix-array sparsity 4, a preindex of at most 12 bases, an adaptive chromosome bin size, and embedded annotation with `sjdbOverhang=100`. These options exchange some speed for reduced memory. The genome-format version recorded by this STAR release is **2.7.4a**, distinct from the executable version.
+References are prepared with suffix-array sparsity 4, a preindex of at most 12 bases, an adaptive chromosome bin size, and embedded annotation with `sjdbOverhang=100`. These options trade some speed for lower memory. The index records genome format version **2.7.4a**. That is what this STAR release writes; it is not the executable version.
 
-Online mapping does not retain shared-memory indexes, perform two-pass junction insertion, or rebuild references. The workflow caps STAR at four threads. BAM sorting runs after alignment with a separate 256 MiB sorting buffer. The worker reserves the greater of its configured base memory, operator reservation and index-array sizes plus 3 GiB, rounded upward. Existing total-memory and concurrency limits still apply.
+Online mapping keeps no index in shared memory, runs a single pass without inserting new junctions, and never rebuilds a reference. STAR uses at most four threads. BAM sorting runs after alignment with its own 256 MiB buffer. For each job the worker reserves the largest of three values, rounded up: its configured base memory, the operator's reservation, and the size of the index arrays plus 3 GiB. The server's total-memory and concurrency limits still apply.
 
-For the validated human reference, the three loaded index arrays occupy about **9.64 GiB**, and the worker reserves **13 GiB**. A synthetic human test with variable 50–10,000 bp queries ran within a 13 GiB container and used about 9.81 GiB peak mapper/sorter RSS. Actual requirements depend on the assembly, annotation, thread count and input; reservation is computed from each prepared index rather than assuming every human reference has the same size.
+For the validated human reference, the three index arrays take about **9.64 GiB** once loaded, and the worker reserves **13 GiB**. A synthetic human test with reads of 50–10,000 bp ran inside a 13 GiB container and peaked at about 9.81 GiB for the mapper and sorter. Your numbers depend on the assembly, annotation, thread count and input, which is why the reservation is calculated from each prepared index.
 
 Source definitions: [STAR indexing parameters](https://github.com/alexdobin/STAR/blob/2.7.11b/source/parametersDefault), [compiled long-read limits](https://github.com/alexdobin/STAR/blob/2.7.11b/source/IncludeDefine.h), and [STAR build targets](https://github.com/alexdobin/STAR/blob/2.7.11b/source/Makefile).
 
 ## Prepare references as an operator
 
-Use a catalog whose FASTA, GTF and chromosome sizes describe the same assembly. The script builds indexes locally, checks source hashes and chromosome sizes, writes a preparation manifest, and creates a separate administrator catalog. It does not download references or modify its input catalog.
+Start from a catalog whose FASTA, GTF and chromosome sizes all describe the same assembly. The script builds the indexes locally, checks source hashes and chromosome sizes, writes a preparation manifest and creates a new administrator catalog. It downloads nothing and leaves the input catalog as it is.
 
 ```bash
 python portal/scripts/prepare_star_references.py \
@@ -60,13 +66,13 @@ python portal/scripts/prepare_star_references.py \
   --threads 8 --build-memory-gib 48
 ```
 
-Use `--only hg38 mm39` to select references. Build memory is a one-time preparation limit, separate from online mapping memory. Build on a machine with enough available RAM and disk space. Completed indexes are reused only when their input hashes and preparation parameters agree; unfinished indexes remain in a staging directory and are not advertised as ready. Readiness requires the expected executable/index-format versions, sparsity, manifest and complete index files.
+Use `--only hg38 mm39` to build a subset. `--build-memory-gib` limits memory for this one-time build; it is separate from the memory used for mapping later. Build on a machine with enough free RAM and disk space. A finished index is reused only if its input hashes and build parameters still match. An unfinished index stays in a staging directory and is not offered to users. An index counts as ready when it has the expected STAR and index-format versions, the expected sparsity, a manifest and all its files.
 
-After reviewing the generated catalog, merge its `star_index` and `star_alignment_memory_bytes` fields into the deployment catalog and regenerate the public reference catalog. Keep source sequences and indexes outside the web image and mount them read-only for analysis jobs. Rebuild the runner from [Dockerfile.runner](../portal/deploy/Dockerfile.runner) when upgrading a deployment without STARlong.
+Review the generated catalog, then copy its `star_index` and `star_alignment_memory_bytes` fields into the deployment catalog and regenerate the public reference catalog. Keep source sequences and indexes outside the web image and mount them read-only for analysis jobs. If your deployment predates STARlong, rebuild the runner from [Dockerfile.runner](../portal/deploy/Dockerfile.runner).
 
 ## Standalone configuration
 
-Add these fields to an existing valid configuration; retain the usual matching FASTA, annotation, chromosome sizes and library-structure settings:
+Add these fields to a working configuration. The usual FASTA, annotation, chromosome sizes and library-structure settings stay as they are:
 
 ```yaml
 references:
@@ -88,11 +94,11 @@ tools:
   starlong: /path/to/STARlong
 ```
 
-When technical bases inside the extracted insert are known, optional per-sample `rna_trim_p5_bp` and `rna_trim_p7_bp` values remove fixed lengths at the **physical** P5/P7 ends before RNA alignment. Defaults are zero; the trim sides are exchanged for reverse-oriented units and the report records the operation. Nonzero manual trimming or custom `library_structure.umis` extraction disables automatic internal-tag trimming to prevent removing the same bases twice. Do not infer arbitrary linker or UMI lengths from a biological end bias. Custom UMI definitions remain optional.
+If you know that the extracted insert starts or ends with technical bases, set the per-sample `rna_trim_p5_bp` and `rna_trim_p7_bp` to remove a fixed number of bases from the **physical** P5 and P7 ends before alignment. Both default to zero. For a unit in the reverse orientation the two sides are swapped, and the report records the trimming. Setting either value, or configuring `library_structure.umis`, turns off automatic internal-tag trimming so that the same bases are not removed twice. Use these settings only for bases you know are technical; a base bias at the ends of the inserts is not a reason to trim. Custom UMI definitions are optional.
 
-Detailed evidence is supplied as JSON and downloadable tables for units, gene counts, junctions, profiles, rarefaction, and motifs. Use these denominators and evidence-status fields when comparing shallow libraries.
+The numbers behind the report are available as JSON and as downloadable tables for units, gene counts, junctions, profiles, rarefaction and motifs. When you compare shallow libraries, look at the counts each percentage is based on and the status recorded for each metric.
 
-Cohort similarity is an inactive research prototype. Report generation does not run or display it.
+Cohort similarity is a research prototype that is switched off. Reports neither compute nor show it.
 
 ## Small RNA
 
@@ -163,7 +169,7 @@ Every class belongs to one RNA family, so screened units join the **RNA family d
 
 Each library has one card. It shows the library's families and regions, then a folded *Small RNA classes* block with its own length distribution, top hits and placement, then the gene-level panels. With more than six libraries the comparison tables put one library on each row and the cards fold into one group.
 
-The classifier computes no ping-pong profile: it applied to one kind of library in a subset of organisms.
+There is no ping-pong analysis, because it suits only one kind of library in some organisms.
 
 A unit that fails placement and ends in CCA is tried again without those three bases, because mature tRNAs carry a non-templated CCA. It is kept only if the rest falls on a tRNA (`match` = `3prime_CCA`).
 
@@ -171,7 +177,7 @@ For a small RNA library (most units 18–35 nt), its card omits strand orientati
 
 ### Placement outcomes
 
-Units without a confident class are not lumped together. The placement table explains each one:
+Units without a confident class are not put into one group. The placement table gives the reason for each:
 
 | Status | Meaning |
 |---|---|
@@ -187,7 +193,7 @@ Units without a confident class are not lumped together. The placement table exp
 - 1U and 10A fractions use piRNA candidates plus units in annotated piRNA genes. The antisense fraction uses piRNA candidates on repeats and refers to the RepeatMasker strand.
 - `data/rna/<sample>/small_rna.tsv.gz` gives one row per non-dimer unit with class, family, target, placement, number of loci and, for a single locus, the zero-based 5′ coordinate. `small_rna_counts.tsv` contains counts and units per million screened (RPM) by library, class, family, target, match type and repeat orientation. The total is a separate scope. QC counts have no PCR deduplication.
 - `summary.json` records the resources and their SHA-256 hashes, the placement policy and per-library statistics.
-- Limitations: piRNA clusters are not annotated, so piRNAs outside repeats count as genic or intergenic unless the GTF has piRNA genes. Placement is ungapped, so indels count as edits.
+- Two limits to know about. piRNA clusters are not annotated, so piRNAs outside repeats count as genic or intergenic unless the GTF has piRNA genes. Placement allows no gaps, so an insertion or deletion counts as edits.
 
 ### Species evidence in the RNA QC bars
 

@@ -9,7 +9,7 @@ Every workflow uses one competitive screen, `workflow/scripts/species_screen.py`
 | RNA-seq / CLIP | Prepared RNA inserts after technical trimming | `species_composition.py --prepared` |
 | scRNA | Barcode- and UMI-qualified cDNA | `scrna_species.py` |
 
-Each query is aligned with Bowtie 2 to every panel genome. The best genome must beat the runner-up by at least six alignment score points: one edit or one unexplained base for short inserts, and about one mismatch or three soft-clipped bases in the local mode for longer inserts. Ties across genomes are ambiguous. The sample's own reference gets no scoring preference.
+Each query is aligned with Bowtie 2 to every panel genome. The best genome must beat the runner-up by at least six alignment score points. That is one edit or one unexplained base for a short insert, and about one mismatch or three soft-clipped bases for a longer insert in local mode. A tie between genomes is called ambiguous. The sample's own reference gets no advantage in scoring.
 
 ## Length-aware acceptance
 
@@ -19,7 +19,7 @@ Each query is aligned with Bowtie 2 to every panel genome. The best genome must 
 
 E(a, e) = 2 · G · Σ<sub>i≤e</sub> C(a, i) · 3<sup>i</sup> / 4<sup>a</sup> ≤ 0.01
 
-Here G is the total panel size in bases without N, taken from the size of each index's 2-bit sequence file (`.4.bt2`, four bases per byte), so no extra tool is needed. a is the aligned length and e the number of edits. Adding genomes to the panel raises the length needed. For the default nine-genome panel (G = 10.3 Gb):
+Here G is the total panel size in bases, not counting N. It is read from the size of each index's 2-bit sequence file (`.4.bt2`, four bases per byte), so no extra tool is needed. a is the aligned length and e the number of edits. The larger the panel, the longer an insert has to be. For the default nine-genome panel (G = 10.3 Gb):
 
 | Edits allowed | Minimum length |
 |---|---|
@@ -28,9 +28,9 @@ Here G is the total panel size in bases without N, taken from the size of each i
 | 2 | 27 nt |
 | 3 | 29 nt |
 
-Short inserts are first aligned end to end. An insert with no acceptable hit is retried in local mode. Clipped bases count like edits, at least 75% of the insert must align, and the test is multiplied by the number of possible offsets (L − a + 1), since a clipped match could start at any of them.
+Short inserts are first aligned end to end. An insert with no acceptable hit is tried again in local mode. There, clipped bases count like edits and at least 75% of the insert must align. The expected number of random matches is also multiplied by the number of possible offsets (L − a + 1), because a clipped match could start at any of them.
 
-Set `species_composition.random_match_rate` to change the 1% rate; the same value sets host placement in small RNA QC. For scRNA, put `random_match_rate` in the species panel JSON. The policy and its thresholds are written to the species JSON and shown under the chart.
+Set `species_composition.random_match_rate` to change the 1% rate. Small RNA QC uses the same value when it places inserts in the host genome. For scRNA, put `random_match_rate` in the species panel JSON. The rule and its thresholds are written to the species JSON and shown under the chart.
 
 ## Why the minimum length varies
 
@@ -38,7 +38,7 @@ For the nine-genome panel above, the model predicts 0.019 random exact matches p
 
 ## Reasons for no confident match
 
-Each insert without a call has one reason. The report shows those reasons as grey segments after *Ambiguous species*. Expand the details to see counts by library. The JSON stores counts per scope, and `<sample>.units.tsv.gz` records each unit’s ID, scope, call, species and reason.
+Every insert without a call gets one reason. The report draws the reasons as grey segments after *Ambiguous species*; expand the details to see counts by library. The JSON stores counts per scope, and `<sample>.units.tsv.gz` records each unit’s ID, scope, call, species and reason.
 
 | Reason | Meaning |
 |---|---|
@@ -51,11 +51,11 @@ Each insert without a call has one reason. The report shows those reasons as gre
 
 For Micro-C the two ends are combined. When both ends lack a call, the reason nearer a call (the higher row in the table) is reported.
 
-Ambiguous calls carry a reason too: an equally good match in several genomes, low-complexity sequence, or Micro-C ends that disagree. Calls where the called genome has several equally good loci are counted separately as multi-locus. They are still valid species calls.
+Ambiguous calls have a reason too: an equally good match in several genomes, low-complexity sequence, or Micro-C ends that disagree. An insert that matches several places equally well within one genome is still called for that genome, and is counted separately as multi-locus.
 
 ## Limitations
 
 - Bowtie 2 seeds limit sensitivity for two or more edits in short inserts, and indels are scored like substitutions.
 - The model assumes uniform base composition. Repeat-rich and low-complexity sequence matches more often than it predicts, which is why low-complexity inserts are flagged.
-- Hits in conserved sequence (rRNA, tRNA, highly conserved miRNAs) are often ambiguous between related genomes. That is correct and not a contamination signal.
-- Isolated matches to another genome can occur by chance. Check the fraction of inserts involved and compare across sublibraries.
+- Hits in conserved sequence (rRNA, tRNA, highly conserved miRNAs) are often ambiguous between related genomes. That is expected and does not point to contamination.
+- A few matches to another genome can occur by chance. Look at what fraction of inserts is involved, and compare across sublibraries.
