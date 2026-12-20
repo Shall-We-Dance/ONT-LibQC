@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as directory:
                         assert page.url==origin+'/' and page.evaluate("files.length === 1 && files[0].sample.value === 'HL120'")
                         assert page.locator('.info-panel h2').inner_text() == 'Get started'
                         links = page.locator('.start-links a')
-                        assert links.all_text_contents() == [
+                        assert links.locator('strong').all_text_contents() == [
                             'Examples', 'What can I check with ONT-LibQC?', 'How to prepare input files', 'Common Q&A']
                         assert links.evaluate_all("links => links.map(a => a.getAttribute('href'))") == [
                             '/example/index.html', '/help#uses', '/help#input', '/help#troubleshooting']

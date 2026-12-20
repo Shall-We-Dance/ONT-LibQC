@@ -388,51 +388,60 @@ main {
 .info-panel {
   background: var(--panel-blue);
   color: #fff;
-  padding: 28px 24px;
+  padding: 21px 20px;
   border-radius: var(--radius-panel);
 }
 
-.info-panel .eyebrow {
-  color: #edf4ff;
-  font-size: 11px;
-}
-
 .info-panel h2 {
-  font-size: 24px;
+  font-size: 21px;
   line-height: 1.35;
-  font-weight: 520;
+  font-weight: 600;
   letter-spacing: -.5px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #ffffff40;
 }
 
 .start-links {
   list-style: none;
-  margin: 12px 0 -10px;
+  margin: 7px -8px -9px;
   padding: 0;
 }
 
 .start-links a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-top: 1px solid #ffffff40;
-  padding: 13px 2px 13px 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  padding: 10px 8px;
+  border-radius: 5px;
   color: inherit;
-  font-size: 14px;
-  line-height: 1.45;
   text-decoration: none;
 }
 
-.start-links a::after {
-  content: "";
-  flex: 0 0 6px;
-  height: 6px;
-  border: solid #c7ddf7;
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
+.start-links span {
+  color: #bad9ff;
+  font: 12px/20px ui-monospace,monospace;
+}
+
+.start-links strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+  text-wrap: balance;
+}
+
+.start-links small {
+  grid-column: 2;
+  color: #dfedff;
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .start-links a:hover, .start-links a:focus-visible {
+  background: #ffffff12;
+}
+
+.start-links a:hover strong, .start-links a:focus-visible strong {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -681,10 +690,6 @@ footer>span:last-child {
 
   .panel {
     padding: 21px;
-  }
-
-  .info-panel {
-    padding: 23px 20px;
   }
 
 }
@@ -1136,15 +1141,6 @@ footer .footer-credit {
     white-space: normal;
   }
 
-}
-
-/* Balance the sidebar with the submission cards without fixed heights. */
-.side-column .info-panel {
-  padding: 22px;
-}
-
-.side-column .info-panel h2 {
-  font-size: 21px;
 }
 
 /* A compact publication reference beside the submission form. */
