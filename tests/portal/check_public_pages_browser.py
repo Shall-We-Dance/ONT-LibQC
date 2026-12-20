@@ -111,8 +111,6 @@ with tempfile.TemporaryDirectory() as directory:
                         page.goto(origin+'/?example=HL240')
                         wait_js(page, "files.length === 1 && !loadingExample")
                         assert page.evaluate("files[0].sample.value === 'HL240' && files[0].ref.value === 'hg38' && files[0].assay.value === 'chromatin' && files[0].structure.value().mode === 'auto'")
-                        assert 'fragment coverage' in page.locator('#report-assay-summary').inner_text()
-                        assert page.locator('.info-panel .text-link').get_attribute('href') == '/example/index.html'
                         assert page.evaluate("location.search === ''")
                         assert not page.locator('#example-inputs').count()
                         assert not page.get_by_role('button',name='Load HL240 example').count()
@@ -152,11 +150,15 @@ with tempfile.TemporaryDirectory() as directory:
                         examples.wait_for_load_state('load')
                         wait_js(examples, "files.length === 1 && !loadingExample")
                         assert examples.evaluate("files[0].ref.value === 'dm6' && files[0].assay.value === 'microc'")
-                        assert 'digestion' in examples.locator('#report-assay-summary').inner_text()
                         assert not examples.locator('#consent').is_checked() and not examples.locator('#data-policy').is_checked()
                         assert page.url==origin+'/' and page.evaluate("files.length === 1 && files[0].sample.value === 'HL120'")
-                        assert page.locator('.info-panel a').count()==1
-                        page.locator('.info-panel a').click();page.wait_for_url(origin+'/example/index.html')
+                        assert page.locator('.info-panel h2').inner_text() == 'Get started'
+                        links = page.locator('.start-links a')
+                        assert links.all_text_contents() == [
+                            'Examples', 'What can I check with ONT-LibQC?', 'How to prepare input files', 'Common Q&A']
+                        assert links.evaluate_all("links => links.map(a => a.getAttribute('href'))") == [
+                            '/example/index.html', '/help#uses', '/help#input', '/help#troubleshooting']
+                        links.first.click();page.wait_for_url(origin+'/example/index.html')
                         assert len(context.pages)==1
                         page.goto(origin+'/?example=HL240')
                         wait_js(page, "files.length === 1 && !loadingExample")
@@ -166,7 +168,6 @@ with tempfile.TemporaryDirectory() as directory:
                         page.evaluate("loadExample('HL120')")
                         wait_js(page, "files.length === 2 && !loadingExample")
                         assert page.evaluate("files[1].ref.value === 'dm6' && files[1].assay.value === 'microc'")
-                        assert 'RNA profiles' in page.locator('#report-assay-summary').inner_text()
                         assert not posts,'Loading an example must not submit a job.'
                         assert not page.locator('#consent').is_checked() and not page.locator('#data-policy').is_checked()
                         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (engine,width,'upload overflow')
@@ -205,9 +206,10 @@ with tempfile.TemporaryDirectory() as directory:
                                 expect(selected).to_have_css('color', accent_rgb, timeout=3000)
                                 assert selected.evaluate('(link) => getComputedStyle(link).fontWeight')=='600'
                             if route=='/':
-                                assert 'RNA profiles' in page.locator('#report-assay-summary').inner_text()
-                                page.locator('.info-panel').first.screenshot(path=str(OUTPUT/f'inside-{engine}-{width}.png'))
+                                page.locator('.info-panel').first.screenshot(path=str(OUTPUT/f'get-started-{engine}-{width}.png'))
                             if route=='/help':
+                                for section in ['uses', 'input', 'troubleshooting']:
+                                    assert page.locator(f'#{section} h2').is_visible()
                                 cards = page.locator('#uses article')
                                 assert page.locator('#uses .help-group').all_text_contents() == [
                                     'General library QC', 'Assay-specific QC']

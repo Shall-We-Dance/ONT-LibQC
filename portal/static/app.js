@@ -6,12 +6,6 @@ let nextLocalId = 0;
 let loadingExample = false;
 const isRnaAssay = assay => ['rnaseq', 'scrna'].includes(assay);
 const assayLabels = {chromatin: 'Chromatin', microc: 'Micro-C', rnaseq: 'RNA (Beta)', scrna: 'Single cell (Beta)'};
-const assaySummaries = {
-  chromatin: 'Check fragment coverage and enrichment around genes or your own BED regions.',
-  microc: 'Review digestion, ligation and contact distances in your Micro-C library.',
-  rnaseq: 'Review RNA coverage, CLIP motifs or small RNA classes, depending on your settings (Beta).',
-  scrna: 'Check barcode recovery and assay-specific metrics such as UMIs, TSS enrichment or spot coverage (Beta).'
-};
 const assayDescriptions = {
   chromatin: 'Chromatin · CUT&RUN / CUT&Tag / ChIP / ATAC, etc.',
   rnaseq: 'RNA · RNA-seq / CLIP-seq / small RNA-seq, etc. (Beta)',
@@ -372,13 +366,6 @@ function addFiles(incoming) {
   return added;
 }
 function updateApplyControls() {
-  const summary = $('report-assay-summary');
-  if (summary) {
-    summary.dataset.overview ??= summary.textContent;
-    const assays = new Set(files.map(file => file.assay.value).filter(Boolean));
-    const [assay] = assays;
-    summary.textContent = assays.size === 1 ? assaySummaries[assay] : summary.dataset.overview;
-  }
   for (const entry of files) {
     entry.applyRow.hidden = files.length < 2;
     entry.structure.applyButton.hidden = files.length < 2;
