@@ -11,7 +11,7 @@ references:
     fasta: /path/to/hg38.fa
     chrom_sizes: /path/to/hg38.chrom.sizes
     annotation: /path/to/hg38.ncbiRefSeq.gtf
-    # RNA-seq / CLIP beta: administrator-prepared STARlong sparse index (docs/RNA_BETA.md).
+    # RNA beta: administrator-prepared STARlong sparse index (docs/RNA_BETA.md).
     # star_index: /path/to/star-sparse4/hg38
     bowtie2_index: /path/to/bowtie2/hg38/index_prefix
     bwa_mem2_index: /path/to/bwa-mem2/hg38/reference.fa
@@ -86,8 +86,10 @@ samples:
   # RNA beta example; requires references.hg38.star_index and STARlong on PATH:
   # rna_sample:
   #   fastq: [/path/to/rna_sample.fastq.gz]
-  #   type: rnaseq  # use clip for CLIP-like exploratory sequence preferences
+  #   type: rnaseq  # RNA-seq, CLIP-seq and small RNA-seq
+  #   motif_analysis: auto  # GRIP/eCLIP X1 evidence per library, or "on" / "off"
   #   reference: hg38
+  #   small_rna_mapper: bowtie2  # bowtie2 (default) or starlong for 18-35 nt inserts
   #   small_rna: auto  # on / off; auto runs when most units are 18-35 nt
   inputA:
     fastq:
@@ -155,7 +157,7 @@ qc_reference_ranges:
   mean_read_q: null  # All-base error-probability Q; calibrate for this ONT chemistry/basecaller.
   complete_read_rate: {min: 0.50, max: 1.00, warning_min: 0.30, type: percent}
   adapter_dimer_rate: {min: 0.00, max: 0.05, warning_max: 0.10, type: percent}
-  # For RNA/CLIP, omit the following three DNA reference ranges or set them to null.
+  # For RNA, omit the following three DNA reference ranges or set them to null.
   # RNA composition and shallow depth do not have universal pass/fail thresholds.
   primary_mapping_rate: {min: 0.50, max: 1.00, warning_min: 0.30, type: percent}
   usable_fragment_rate: {min: 0.30, max: 1.00, warning_min: 0.15, type: percent}
@@ -167,7 +169,7 @@ qc_reference_ranges:
   # long_range_cis_fraction: {min: 0.10, warning_min: 0.05, type: percent}
 
 # tools:
-#   starlong: STARlong  # 2.7.11b; required for RNA/CLIP beta
+#   starlong: STARlong  # 2.7.11b; required for RNA beta
 #   python: python3
 #   bowtie2: bowtie2
 #   bwa_mem2: bwa-mem2

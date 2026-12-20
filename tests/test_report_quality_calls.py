@@ -45,7 +45,7 @@ class LibraryQualityTests(unittest.TestCase):
         self.assertNotIn('<b>Library quality</b><em>Pass</em>', self.render(ranges={}))
 
     def test_other_assays_do_not_inherit_chromatin_thresholds(self):
-        for assay in ('microc', 'rnaseq', 'clip'):
+        for assay in ('microc', 'rnaseq'):
             with self.subTest(assay=assay):
                 self.assertIn('<b>Library quality</b><em>Pass</em>', self.render(assay=assay))
 

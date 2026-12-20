@@ -64,7 +64,7 @@ class MinorSublibraryTests(unittest.TestCase):
         return json.loads((root / 'metrics.json').read_text()), summary, rows
 
     def test_dominant_pair_keeps_minor_qc_for_each_assay(self):
-        for assay in ('chromatin', 'microc', 'rnaseq', 'clip'):
+        for assay in ('chromatin', 'microc', 'rnaseq'):
             with self.subTest(assay=assay), tempfile.TemporaryDirectory() as tmp:
                 metric, summary, rows = self.analyze(Path(tmp), (50, 3), assay)
                 self.assertEqual(metric['index_pairing']['mode'], 'single_library')

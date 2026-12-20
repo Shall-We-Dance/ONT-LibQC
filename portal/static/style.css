@@ -475,6 +475,26 @@ details>.fields,details>.check-list {
   margin-top: 18px;
 }
 
+.rna-settings {
+  margin: 20px 0;
+  padding: 16px;
+  background: #f4f8fe;
+  border-radius: var(--radius-control);
+}
+.rna-settings h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rna-settings .rna-mapper { align-items: end; margin-top: 14px; }
+.rna-settings .rna-mapper .field-note { margin: 0 0 3px; }
+.rna-settings select:disabled { opacity: .6; }
+@media (max-width: 600px) {
+  .rna-settings { padding: 12px; }
+  .rna-settings .rna-mapper { gap: 6px; }
+}
+
 .advanced-group {
   margin: 18px 0 8px;
   font-size: 12px;

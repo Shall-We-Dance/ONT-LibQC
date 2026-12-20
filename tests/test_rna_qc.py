@@ -260,11 +260,35 @@ class RNAUnitTests(unittest.TestCase):
         fastq.write_text(''.join(f'@{name}\n' + 'ACGT' * 50 + '\n+\n' + 'I' * 200 + '\n' for name in ('u1', 'u2')))
         return sam, table, fastq
 
+    def test_auto_motifs_exclude_unsupported_scopes_even_in_total(self):
+        import rna_prepare
+        sam, table, fastq = self.write_inputs()
+        prep_json, prep_tsv = self.root / 'prep.json', self.root / 'prep.tsv.gz'
+        prepared = self.root / 'prepared.fastq.gz'
+        rna_prepare.prepare(fastq, table, prepared, prep_json, units_tsv=prep_tsv)
+        prep = json.loads(prep_json.read_text())
+        prep.update(mode='auto_grip', auto_grip={'scope_evidence': {
+            'index01': {'supported': True}, 'index02': {'supported': False}}})
+        def run(mode='auto'):
+            prep_json.write_text(json.dumps(prep))
+            return rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'rnaseq', self.root / mode,
+                                    preparation_json=prep_json, preparation_tsv=prep_tsv, motif_analysis=mode)
+        result = run()
+        self.assertEqual(result['settings']['motif_scopes'], ['index01'])
+        for scope in ('total', 'index01'):
+            self.assertEqual(result['scopes'][scope]['motifs']['eligible_units'], 1)
+        self.assertEqual(result['scopes']['index02']['motifs']['status'], 'not_requested')
+        self.assertEqual(run('off')['scopes']['total']['motifs']['status'], 'not_requested')
+        self.assertNotIn('Sequence motif enrichment', rna_report.render_rna_section(self.root / 'off/summary.json'))
+        prep['auto_grip']['bypass_reason'] = 'configured_umi_extraction'
+        self.assertEqual(run()['scopes']['total']['motifs']['status'], 'not_requested')
+        self.assertEqual(run('on')['scopes']['total']['motifs']['eligible_units'], 2)
+
     def test_end_to_end_scopes_files_html_and_json_are_self_contained(self):
         sam, table, fastq = self.write_inputs()
         out = self.root / 'report'
-        result = rna.run_analysis(sam, self.gtf, table, fastq, 'safe<script>', 'clip', out,
-            min_gene_units=1, min_bias_genes=1, min_motif_units=2, assembly='test')
+        result = rna.run_analysis(sam, self.gtf, table, fastq, 'safe<script>', 'rnaseq', out,
+            min_gene_units=1, min_bias_genes=1, min_motif_units=2, assembly='test', motif_analysis='on')
         self.assertEqual(result['scopes']['total']['units'], 2)
         self.assertEqual(result['scopes']['index01']['units'], 1)
         self.assertEqual(result['scopes']['index02']['units'], 1)
@@ -275,6 +299,7 @@ class RNAUnitTests(unittest.TestCase):
                 ET.parse(out / name)
         rendered = rna_report.render_rna_section(out / 'summary.json', '../data/rna/test')
         self.assertIn('id="rna-qc"', rendered)
+        self.assertIn('Sequence motif enrichment', rendered)
         self.assertIn('scope_', rendered)
         self.assertNotIn('<script>', rendered)
         self.assertNotIn('Methods, limitations and source data', rendered)
@@ -372,20 +397,20 @@ class RNAUnitTests(unittest.TestCase):
         prep_json, prep_tsv = self.root / 'prep.json', self.root / 'prep.tsv.gz'
         prepared = self.root / 'prepared.fastq.gz'
         rna_prepare.prepare(fastq, table, prepared, prep_json, p5=10, p7=10, units_tsv=prep_tsv)
-        result = rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'clip', self.root / 'sidecar_out',
+        result = rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'rnaseq', self.root / 'sidecar_out',
             preparation_json=prep_json, preparation_tsv=prep_tsv)
         self.assertEqual(result['scopes']['total']['units'], 3)
         self.assertEqual(result['scopes']['total']['mapping_counts']['empty_after_technical_trim'], 1)
         self.assertEqual(result['scopes']['total']['umi']['observed_exact_coordinate_umi_groups'], 1)
         self.assertIn('preparation_units.tsv.gz', result['files'])
         with self.assertRaisesRegex(ValueError, 'requires --preparation-tsv'):
-            rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'clip', self.root / 'missing_sidecar', preparation_json=prep_json)
+            rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'rnaseq', self.root / 'missing_sidecar', preparation_json=prep_json)
         with gzip.open(prep_tsv, 'rt') as handle:
             contents = handle.read()
         with gzip.open(prep_tsv, 'wt') as handle:
             handle.write(contents.replace('manual_trim', 'modified_status'))
         with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
-            rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'clip', self.root / 'tampered',
+            rna.run_analysis(sam, self.gtf, table, prepared, 'test', 'rnaseq', self.root / 'tampered',
                 preparation_json=prep_json, preparation_tsv=prep_tsv)
 
     def test_source_panel_is_independent_of_mapping_and_excludes_gene_motif_qc(self):
@@ -396,8 +421,8 @@ class RNAUnitTests(unittest.TestCase):
             'u2\t\t\t\t\t\t\t0\tunassigned\n')
         meta = self.root / 'sources.json'
         meta.write_text(json.dumps({'panel_sha256': 'example', 'limitations': ['Candidate references only']}))
-        result = rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'clip', self.root / 'source_out',
-            min_gene_units=1, min_motif_units=1, source_assignments=source, source_summary=meta)
+        result = rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'source_out',
+            min_gene_units=1, min_motif_units=1, motif_analysis='on', source_assignments=source, source_summary=meta)
         total = result['scopes']['total']
         self.assertEqual(total['mapped_units'], 2)
         self.assertEqual(total['source_evidence']['assigned_units'], 1)
@@ -413,7 +438,7 @@ class RNAUnitTests(unittest.TestCase):
         self.assertEqual(rows['u1']['excluded_from_gene_qc_reason'], 'rRNA_source_panel')
         source.write_text(source.read_text().split('u2')[0])
         with self.assertRaisesRegex(ValueError, 'exactly the analysis FASTQ'):
-            rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'clip', self.root / 'missing_source', source_assignments=source)
+            rna.run_analysis(sam, self.gtf, table, fastq, 'test', 'rnaseq', self.root / 'missing_source', source_assignments=source)
 
     def test_umi_coordinate_groups_include_intergenic_without_gene_assignment(self):
         units = self.units(('one', 'two'))
@@ -422,7 +447,7 @@ class RNAUnitTests(unittest.TestCase):
         alignments = {name: [self.record(cigar='50M', start=1500)] for name in units}
         rows, vectors = rna.analyze_units(units, alignments, self.annotation)
         self.assertTrue(all(not row['gene_id'] and row['coordinate_key'] for row in rows))
-        summary = rna.summarize_scope('total', rows, vectors, self.annotation, {}, 'rnaseq')
+        summary = rna.summarize_scope('total', rows, vectors, self.annotation, {}, False)
         self.assertEqual(summary['gene_assigned_units'], 0)
         self.assertEqual(summary['umi']['eligible_coordinate_umi_units'], 2)
         self.assertEqual(summary['umi']['observed_exact_coordinate_umi_groups'], 1)
@@ -449,7 +474,7 @@ class RNAUnitTests(unittest.TestCase):
 
     def test_cohort_compatibility_gates_and_constant_profile(self):
         paths = []
-        for index, (assembly, assay, offset) in enumerate([('a', 'rnaseq', 0), ('a', 'rnaseq', 1), ('b', 'rnaseq', 1), ('a', 'clip', 1)]):
+        for index, (assembly, assay, offset) in enumerate([('a', 'rnaseq', 0), ('a', 'rnaseq', 1), ('b', 'rnaseq', 1), ('a', 'other', 1)]):
             counts = {f'g{i}': 10 + i + offset for i in range(25)}
             value = {'sample': f's{index}', 'assembly': assembly, 'assay': assay, 'annotation': {'sha256': 'same'},
                      'scopes': {'total': {'gene_counts': counts, 'gene_assigned_units': sum(counts.values())}}}

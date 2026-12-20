@@ -68,7 +68,7 @@ def public_catalog(catalog):
         result.append({'id':key,'label':r.get('label',key),'assembly':r.get('assembly',key),
             'ready':dna_ready,'rna_ready':rna_ready,'scrna_ready':scrna_ready,
             'single_cell_auto':scrna_ready and extended and 'bowtie2' in mappers,
-            'assays':(['chromatin','microc'] if dna_ready else [])+(['rnaseq','clip'] if rna_ready else [])+(['scrna'] if scrna_ready else []),
+            'assays':(['chromatin','microc'] if dna_ready else [])+(['rnaseq'] if rna_ready else [])+(['scrna'] if scrna_ready else []),
             'microc_mapper':microc_default(dict(r,mappers=mappers)),
             'availability_note':r.get('availability_note',''),
             'mappers':mappers,'mycoplasma':bt2_ready(r.get('mycoplasma_index')),'spike_in':spike_ready,
@@ -126,7 +126,7 @@ def job_config(options,catalog,jobdir,cores):
     reference['microc_mapper']=microc_bwa_mapper(mapper,ref)
     reference.update(assembly=ref.get('assembly',options.reference),primary_chromosomes=options.primary_chromosomes or ref['primary_chromosomes'])
     if mapper=='starlong':
-        if options.assay == 'rnaseq':
+        if options.assay == 'rnaseq' and options.small_rna != 'off':
             # Generic small RNA resources; any missing one only removes its classes from the report.
             mirbase = ref.get('mirbase_mature') or catalog.get('small_rna', {}).get('mirbase_mature')
             repeats = ref.get('small_rna_repeatmasker') or ref.get('repeatmasker')
@@ -160,6 +160,13 @@ def job_config(options,catalog,jobdir,cores):
     sample={'fastq':['/job/input.fastq.gz'],'type':options.assay,'reference':options.reference,'index_pairs':[p.model_dump() for p in options.index_pairs]}
     sample['library_structure']=options.library_structure.model_dump()
     sample['mapper']=mapper
+    if options.assay == 'rnaseq':
+        sample.update(motif_analysis=options.motif_analysis, small_rna=options.small_rna)
+        if options.small_rna != 'off':
+            sample['small_rna_mapper'] = options.small_rna_mapper
+        for key in ('pirna_lengths', 'sirna_lengths'):
+            if getattr(options, key) is not None:
+                sample[key] = getattr(options, key)
     if options.custom_regions:sample['custom_regions']={'bed':'/job/regions.bed','assembly':reference['assembly'],'label':options.regions_label,'mode':options.regions_mode,**({'bed_name':options.regions_filename} if options.regions_filename else {})}
     ranges=copy.deepcopy(RANGES)
     if options.assay in RNA_ASSAYS:

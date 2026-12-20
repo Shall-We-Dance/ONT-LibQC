@@ -4,8 +4,13 @@ let catalog, files = [], tasks = [], submitting = false, refreshing = false, ret
 // These IDs only connect controls within this page; task credentials come from the server.
 let nextLocalId = 0;
 let loadingExample = false;
-const isRnaAssay = assay => ['rnaseq', 'clip', 'scrna'].includes(assay);
-const assayLabels = {chromatin: 'Chromatin', microc: 'Micro-C', rnaseq: 'RNA-seq (Beta)', clip: 'CLIP-seq (Beta)', scrna: 'Single cell (Beta)'};
+const isRnaAssay = assay => ['rnaseq', 'scrna'].includes(assay);
+const assayLabels = {chromatin: 'Chromatin', microc: 'Micro-C', rnaseq: 'RNA (Beta)', scrna: 'Single cell (Beta)'};
+const assayDescriptions = {
+  chromatin: 'Chromatin · CUT&RUN / CUT&Tag / ChIP / ATAC, etc.',
+  rnaseq: 'RNA · RNA-seq / CLIP-seq / small RNA-seq, etc. (Beta)',
+  scrna: 'Single cell · scRNA-seq / scATAC-seq / spatial transcriptomics (Beta)'
+};
 const assayLabel = assay => assayLabels[assay] || '';
 // The submission schema supplies the current menu. Private task pages can open without loading the catalog.
 function assayChoices() {
@@ -96,12 +101,13 @@ function referenceChange(entry) {
   updateAssay(entry);
 }
 function updateAssay(entry) {
+  updateSmallRna(entry);
   const reference = catalog.references.find(x => x.id === entry.ref.value);
   const r = reference || { mappers: [] };
   for (const [assay, shortLabel] of assayChoices()) {
     const option = entry.assay.querySelector(`option[value="${assay}"]`);
     option.disabled = !assayAvailable(reference, assay);
-    const label = assay === 'chromatin' ? 'Chromatin · CUT&RUN / CUT&Tag / ChIP / ATAC, etc.' : assay === 'scrna' ? 'Single cell (Beta) · scRNA-seq / scATAC-seq / spatial transcriptomics' : shortLabel;
+    const label = assayDescriptions[assay] || shortLabel;
     option.textContent = label + (option.disabled ? ' · unavailable for this reference' : '');
   }
   if (entry.assay.selectedOptions[0]?.disabled) {
@@ -111,10 +117,20 @@ function updateAssay(entry) {
   }
   const assay = entry.assay.value, rna = isRnaAssay(assay);
   const singleCell = assay === 'scrna';
+  entry.rnaSettings.hidden = assay !== 'rnaseq';
+  if (entry.sizeReference !== entry.ref.value) {
+    entry.sizeReference = entry.ref.value;
+    const [pi, si] = catalog.small_rna_lengths?.[entry.ref.value] || ['23-32', '20-22'];
+    entry.piSize.value = entry.siSize.value = '';
+    entry.piSize.disabled = !pi;
+    entry.piSize.placeholder = pi || 'Off';
+    entry.siSize.placeholder = si || 'Off';
+  }
   entry.librarySettings.hidden = entry.librarySettings.disabled = singleCell;
   entry.availabilityNote.textContent = singleCell
     ? (reference?.single_cell_auto ? 'Automatically detects scRNA-seq, scATAC-seq and spatial transcriptomics (Beta).'
       : reference ? 'Only scRNA-seq is available for this reference. Barcode layout is detected from the reads. Supported kits include 10x Chromium, MGI C4 and Parse.' : 'Choose a reference to check available library types.')
+    : assay === 'rnaseq' ? 'Sequence motif analysis and small RNA screening default to Auto. Change either in Advanced settings.'
     : assay === 'microc' ? reference?.availability_note || '' : '';
   entry.availabilityNote.hidden = !entry.availabilityNote.textContent;
   entry.mapper.disabled = !assay || !entry.ref.value;
@@ -236,7 +252,29 @@ function addFiles(incoming) {
     const info = node('p', { class: 'field-note' }, 'Defaults match the ONT-native pipeline. Leave fields unchanged to use the standard settings. Rates are fractions: 0.8 means 80%.');
     advanced.append(info, node('div', { class: 'fields' }, control('Alignment method', entry.mapper), control('Primary chromosomes (optional override)', entry.chromosomes)),
       node('p', { class: 'advanced-group' }, 'Expected physical index pairs'), entry.pairs,
-      node('p', { class: 'field-note' }, 'One pair per line: name i5 i7. Leave empty to discover index pairs automatically.'));
+      node('p', { class: 'field-note' }, 'Enter one pair per line (name i5 i7), or leave blank for automatic detection.'));
+    entry.piSize = node('input', {type: 'text', maxlength: '60'});
+    entry.siSize = node('input', {type: 'text', maxlength: '60'});
+    entry.shortSizes = node('div', {}, node('p', {class: 'advanced-group'}, 'Small RNA lengths'),
+      node('div', {class: 'fields'}, control('piRNA (nt)', entry.piSize), control('siRNA (nt)', entry.siSize)),
+      node('p', {class: 'field-note'}, 'Leave blank to use the defaults for this genome. To customize, choose distinct lengths from 18 to 35 nt for each class. Use a range (23-29) or a list (22,26).'));
+    const modes = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']];
+    entry.motifMode = select(modes, 'auto');
+    entry.smallMode = select(modes, 'auto');
+    entry.smallMapper = select([['bowtie2', 'Bowtie 2 (default)'], ['starlong', 'STARlong']], 'bowtie2');
+    entry.smallMode.addEventListener('change', () => updateSmallRna(entry));
+    entry.rnaSettings = node('section', {class: 'rna-settings', 'aria-label': 'RNA analysis'},
+      node('h3', {}, 'RNA analysis'),
+      node('div', {class: 'fields'},
+        node('div', {}, control('Sequence motif analysis', entry.motifMode),
+          node('p', {class: 'field-note'}, 'Auto runs HOMER for libraries with GRIP/eCLIP X1 barcode evidence. Choose On for other CLIP libraries.')),
+        node('div', {}, control('Small RNA screening', entry.smallMode),
+          node('p', {class: 'field-note'}, 'Auto checks for libraries where at least half the inserts are 18–35 nt (minimum 50 short inserts).'))),
+      node('div', {class: 'fields rna-mapper'},
+        control('Small RNA aligner', entry.smallMapper),
+        node('p', {class: 'field-note'}, 'Applies only to 18–35 nt inserts during screening. The main RNA alignment uses STARlong.')),
+      entry.shortSizes);
+    advanced.append(entry.rnaSettings);
     entry.params = {}; entry.paramGroups = [];
     for (const group of [...new Set(catalog.params.map(p => p.group))]) {
       const grid = node('div', { class: 'fields' });
@@ -337,6 +375,12 @@ function updateCount() {
   $('submit-button').disabled = !files.length || submitting || !catalog?.worker_online || !$('data-policy').checked || files.some(e => e.bedCheck.input.checked && e.bedChecking);
   $('submit-note').textContent = files.length && !$('data-policy').checked ? 'Confirm the data policy to continue' : files.length ? files.length + ' independent ' + (files.length === 1 ? 'analysis' : 'analyses') : 'Select a file to begin';
 }
+function updateSmallRna(entry) {
+  const off = entry.smallMode.value === 'off';
+  entry.smallMapper.disabled = off;
+  entry.shortSizes.hidden = off;
+}
+
 function optionsFor(e) {
   if (!e.ref.value || !e.assay.value) throw new Error('Choose a reference genome and library assay for ' + e.file.name + '.');
   if (e.assay.value === 'scrna') return {sample: e.sample.value, assay: 'scrna', reference: e.ref.value};
@@ -347,9 +391,32 @@ function optionsFor(e) {
   }) : [];
   if (e.bedCheck.input.checked && (!e.bed.files[0] || !e.bed.files[0].size || e.bed.files[0].size > 4 * 1024 ** 2)) throw new Error('Select a BED file of up to 4 MiB for ' + e.sample.value);
   if (e.bedCheck.input.checked && !e.bedConfirm.checked) throw new Error('Confirm that the BED uses ' + e.bedAssembly + ' coordinates for ' + e.sample.value);
+  const rnaOptions = e.assay.value === 'rnaseq'
+    ? {motif_analysis: e.motifMode.value, small_rna: e.smallMode.value} : {};
+  if (rnaOptions.small_rna && rnaOptions.small_rna !== 'off' && e.smallMapper.value !== 'bowtie2') rnaOptions.small_rna_mapper = e.smallMapper.value;
+  if (rnaOptions.small_rna && rnaOptions.small_rna !== 'off') {
+    const used = new Set();
+    for (const [key, input] of [['pirna_lengths', e.piSize], ['sirna_lengths', e.siSize]]) {
+      const value = input.value.trim().replace(/[–—]/g, '-').replace(/ *([,-]) */g, '$1');
+      if (value) rnaOptions[key] = value;
+      const spec = value || input.placeholder;
+      if (spec === 'Off' && !value) continue;
+      const current = new Set();
+      for (const part of spec.split(',')) {
+        const [lo, hi = lo] = part.split('-').map(Number);
+        if (!/^\d{2}(-\d{2})?$/.test(part) || lo < 18 || hi > 35 || lo > hi)
+          throw new Error('Use small RNA lengths from 18 to 35 nt for ' + e.sample.value + '.');
+        for (let n = lo; n <= hi; n++) {
+          if (used.has(n)) throw new Error('piRNA and siRNA lengths overlap for ' + e.sample.value + '.');
+          current.add(n);
+        }
+      }
+      current.forEach(n => used.add(n));
+    }
+  }
   const qc_reference_ranges = {};
   for (const [key, r] of Object.entries(e.ranges)) qc_reference_ranges[key] = r.disable.checked ? null : Object.fromEntries(Object.entries(r.values).filter(([, i]) => i.value !== '').map(([k, i]) => [k, Number(i.value)]));
-  return { sample: e.sample.value, assay: e.assay.value, reference: e.ref.value, mapper: e.mapper.value,
+  return { ...rnaOptions, sample: e.sample.value, assay: e.assay.value, reference: e.ref.value, mapper: e.mapper.value,
     spike_in: e.spike.input.checked, mycoplasma: e.myco.input.checked, declared_spike_in: e.declared.input.checked,
     custom_regions: e.bedCheck.input.checked, regions_label: e.bedLabel.value, index_pairs: pairs,
     library_structure: e.structure.value(),

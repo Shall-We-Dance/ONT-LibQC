@@ -33,7 +33,7 @@ def library_structure_html(metric, adapter_summary=None, unit_rows=None, *, adap
     grip = preparation.get('auto_grip') or {}
     grip_scopes = grip.get('scope_evidence') or {}
     show_grip = (preparation.get('mode') == 'auto_grip' and not grip.get('bypass_reason') and not lengths
-                 and (metric.get('assay') == 'clip' or any(x.get('supported') for x in grip_scopes.values())))
+                 and any(x.get('supported') for x in grip_scopes.values()))
     p5, p7 = handles(structure)
     rows = list(unit_rows) if unit_rows is not None else None
     pairing = metric.get('index_pairing') or summary.get('index_pairing', {})
@@ -126,7 +126,7 @@ def library_structure_html(metric, adapter_summary=None, unit_rows=None, *, adap
             return compact(' / '.join(dict.fromkeys(label for label, motif in motifs)))
         blocks = [('P5', 'handle', handle_content('P5', p5)), ('i5', 'index', index_content('i5', pair)),
                   ('Adapter', 'adapter', "<small>i5 side</small>" + adapter_content(0)),
-                  ('Insert', 'insert', "<small>RNA-derived DNA</small>" if metric.get('assay') in {'rnaseq', 'clip'} else "<small>Sample DNA</small>"),
+                  ('Insert', 'insert', "<small>RNA-derived DNA</small>" if metric.get('assay') == 'rnaseq' else "<small>Sample DNA</small>"),
                   ('Adapter', 'adapter', "<small>i7 side</small>" + adapter_content(1)),
                   ('i7', 'index', index_content('i7', pair)), ('P7', 'handle', handle_content('P7', p7))]
         parts = ["<span class='library-end' style='grid-column:1'>5′</span>"]

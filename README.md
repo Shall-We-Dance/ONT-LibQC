@@ -18,7 +18,7 @@ With the relevant reference panels, you can also [check species composition](doc
 | **Micro-C** | Assess digestion from MNase fragment sizes and inspect ligation junctions. Follow pairs through filtering and compare cis and trans contacts. |
 | [**RNA-seq**](docs/RNA_BETA.md) (Beta) | Compare RNA family proportions, check ribosomal RNA abundance and inspect coverage across the 5′ UTR, coding sequence and 3′ UTR. |
 | [**Small RNA**](docs/RNA_BETA.md#small-rna) (within RNA-seq, Beta) | Compare insert lengths by RNA class and sublibrary. Explore mature miRNAs, piRNA candidates and siRNA-like sequences. |
-| [**CLIP-seq**](docs/RNA_BETA.md#clip-sequence-preferences) (Beta) | Examine RNA composition, strand bias, insert endpoints and enriched sequence motifs. |
+| [**CLIP-seq**](docs/RNA_BETA.md#sequence-motif-analysis) (within RNA, Beta) | Examine RNA composition, strand bias, insert endpoints and enriched sequence motifs. |
 | [**Single-cell RNA-seq**](docs/SCRNA_QC.md) (Beta) | Identify supported 10x Chromium, MGI C4 and Parse layouts. Check barcode and UMI recovery, barcode ranks and gene assignments. |
 
 ## Try it online
@@ -51,7 +51,7 @@ The default target is `all`. Start with [config.example.yaml](config.example.yam
 | Setting | What to provide |
 | --- | --- |
 | `samples.<name>.fastq` | One FASTQ path or a list; plain text or gzip |
-| `samples.<name>.type` | `chromatin`, `microc`, or beta `rnaseq` / `clip` |
+| `samples.<name>.type` | `chromatin`, `microc`, or beta `rnaseq` for RNA-seq, CLIP-seq and small RNA-seq |
 | `references` | FASTA, chromosome sizes, GTF, mapper indexes and primary chromosome names |
 | `samples.<name>.library_structure` | Optional custom adapters and fixed-length UMIs; [structure guide](portal/README.md#library-structure-and-fixed-length-umis) |
 | `samples.<name>.custom_regions` | Optional BED, assembly, label and plot mode: `auto`, `reference_point` or `region` |

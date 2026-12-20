@@ -47,16 +47,18 @@ rule rna_sources:
         """
 
 
-def small_rna_mode(wc):
-    value = config["samples"][wc.sample].get("small_rna", "auto")
+def rna_mode(wc, key):
+    value = config["samples"][wc.sample].get(key, "auto")
     if isinstance(value, bool):
         return "on" if value else "off"
-    return str(value)
+    if value not in ("auto", "on", "off"):
+        raise ValueError(f"Sample {wc.sample}: {key} must be auto, on or off")
+    return value
 
 
 def small_rna_resources(wc):
-    """Generic resources: host Bowtie 2 index, RepeatMasker table and miRBase mature sequences."""
-    if assay(wc.sample) != "rnaseq" or small_rna_mode(wc) == "off":
+    """Generic resources: host index, RepeatMasker table and miRBase mature sequences."""
+    if rna_mode(wc, "small_rna") == "off":
         return {}
     ref = reference_for(wc.sample)
     shared = config.get("small_rna", {})
@@ -65,10 +67,22 @@ def small_rna_resources(wc):
 
 
 def small_rna_args(wc):
-    if assay(wc.sample) != "rnaseq" or small_rna_mode(wc) == "off":
+    if rna_mode(wc, "small_rna") == "off":
         return []
     ref = reference_for(wc.sample)
-    args = ["--small-rna-genome", ref.get("bowtie2_index", ""), "--bowtie2", Bowtie2]
+    mapper = config["samples"][wc.sample].get("small_rna_mapper", "bowtie2")
+    if mapper not in ("bowtie2", "starlong"):
+        raise ValueError("small_rna_mapper must be bowtie2 or starlong")
+    index = ref.get("star_index" if mapper == "starlong" else "bowtie2_index")
+    args = ["--small-rna-mapper", mapper]
+    if not index:
+        return args
+    args += ["--small-rna-genome", index]
+    args += ["--starlong", STARLONG] if mapper == "starlong" else ["--bowtie2", Bowtie2]
+    for name in ("pirna_lengths", "sirna_lengths"):
+        value = config["samples"][wc.sample].get(name)
+        if value is not None:
+            args += ["--" + name.replace("_", "-"), str(value)]
     for key, value in small_rna_resources(wc).items():
         args += ["--" + key, value]
     if ref.get("small_rna_mirbase_species"):
@@ -118,7 +132,8 @@ rule rna_qc:
     params:
         python=PYTHON,
         samtools=SAMTOOLS,
-        small=small_rna_mode,
+        small=lambda wc: rna_mode(wc, "small_rna"),
+        motifs=lambda wc: rna_mode(wc, "motif_analysis"),
         small_args=small_rna_args,
         species=lambda wc, input: ["--species-calls", input.species[0]] if input.species else [],
         assay=lambda wc: assay(wc.sample),
@@ -134,5 +149,5 @@ rule rna_qc:
           --index-assignments {input.assignments:q} --preparation-json {input.preparation:q} --assembly {params.assembly:q} \
           --preparation-tsv {input.preparation_units:q} --source-assignments {input.source_units:q} --source-summary {input.source_summary:q} \
           --sample {wildcards.sample:q} --assay {params.assay:q} --out-dir {output.evidence:q} \
-          --small-rna {params.small:q} {params.small_args:q} {params.species:q} --threads {threads} --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
+          --motif-analysis {params.motifs:q} --small-rna {params.small:q} {params.small_args:q} {params.species:q} --threads {threads} --samtools {params.samtools:q} --mapq {params.mapq} > {log:q} 2>&1
         """

@@ -74,7 +74,7 @@ def phase_targets(phase, cfg, options):
             targets.append(f'{out}/qc/species_composition/{sample}.json')
         if options['assay'] == 'microc':
             targets.extend([f'{out}/qc/ligation/{sample}.json', f'{out}/qc/pairtools/{sample}.json'])
-        if options['assay'] in ('rnaseq', 'clip'):
+        if options['assay'] == 'rnaseq':
             targets.append(f'{out}/qc/rna/{sample}')
         return targets
     if phase in ('report', 'full'):

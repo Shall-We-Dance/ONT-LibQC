@@ -18,13 +18,19 @@
 .small-rna .sr-key{display:flex;flex-wrap:wrap;gap:5px 14px}
 .small-rna .sr-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 .small-rna .sr-wide{grid-column:1/-1}
-/* A chart alone on its row keeps a readable size instead of stretching across the page. */
-.small-rna .sr-grid:has(>.sr-wide)>article:not(.sr-wide):last-child:nth-child(even){grid-column:1/-1}
-.small-rna .sr-grid:has(>.sr-wide)>article:not(.sr-wide):last-child:nth-child(even) svg{max-width:640px}
-.small-rna .sr-key i.sr-dash{width:16px;height:0;border-top:2px dashed #34414f;border-radius:0;vertical-align:middle}
+/* The overview has one length chart, including when the strand table follows it. */
+#small-rna>.sr-grid>.sr-length{grid-column:1/-1}
+#small-rna>.sr-grid>.sr-length svg{max-width:840px;margin-inline:auto}
+#small-rna>.sr-grid>.sr-length .sr-key{justify-content:center}
 /* One bar per library on a shared axis. */
 .small-rna .sr-bars{display:grid;gap:7px;margin:10px 0 12px}
-.small-rna .sr-bar-row{display:grid;grid-template-columns:minmax(90px,190px) minmax(0,1fr) 78px 86px;gap:12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.small-rna .sr-bar-row{display:grid;grid-template-columns:100px minmax(0,1fr) 64px 76px;gap:10px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+@supports (grid-template-columns:subgrid){
+  @media print, screen and (min-width:901px){
+    .small-rna .sr-bars{grid-template-columns:fit-content(16%) minmax(0,1fr) max-content max-content;column-gap:10px}
+    .small-rna .sr-bar-row{grid-column:1/-1;grid-template-columns:subgrid}
+  }
+}
 .small-rna .sr-bar-head{font-size:12px;font-weight:600;color:#52677e}
 .small-rna .sr-bar-head span:nth-child(n+3),.small-rna .sr-bar-n{text-align:right}
 .small-rna .sr-bar-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#23415e}
@@ -82,4 +88,44 @@
 .small-rna .sr-more>.sr-detail{margin:0 0 0 12px;padding:0}
 .small-rna .sr-more>.sr-detail>summary{font-size:13px;padding:7px 0;font-weight:500}
 .small-rna .sr-length-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
-.small-rna .sr-length-head select{max-width:100%;padding:4px 8px;background:white;color:#285e9e;border:1px solid #cad9ed;border-radius:5px;font:inherit;font-size:13px}
+.small-rna.rna-subsection>summary:has(.sr-limits){
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;list-style:none
+}
+.small-rna.rna-subsection>summary:has(.sr-limits)::-webkit-details-marker{display:none}
+.small-rna.rna-subsection>summary:has(.sr-limits)::before,
+.small-rna .sr-picker::after{
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;
+  transform:rotate(45deg);margin:-3px 2px 0;pointer-events:none
+}
+.small-rna.rna-subsection:not([open])>summary:has(.sr-limits)::before{transform:rotate(-45deg);margin-top:0}
+.small-rna.rna-subsection[open]>summary:has(.sr-limits) small,
+.small-rna.rna-subsection:not([open]) .sr-limits{display:none}
+.small-rna .sr-limits{
+  display:flex;gap:6px 20px;flex-wrap:wrap;margin-left:auto;
+  font-size:13px;font-weight:400;color:#566b80;font-variant-numeric:tabular-nums
+}
+.small-rna .sr-limits b{margin-left:3px;font-weight:600;color:#253e55}
+.small-rna .sr-picker{position:relative;max-width:100%;min-width:0;color:#51687f}
+.small-rna .sr-picker::after{position:absolute;right:12px;top:50%;margin-top:-5px}
+.small-rna .sr-picker select{
+  appearance:none;display:block;min-width:100px;max-width:100%;text-overflow:ellipsis;
+  padding:7px 32px 7px 12px;border:1px solid #cbd6e1;border-radius:6px;
+  background:#fff;color:#253e55;font:inherit;font-size:13px;font-weight:500;line-height:18px;cursor:pointer
+}
+.small-rna .sr-picker select:hover{border-color:#8299b0;background:#f8fafc}
+.small-rna .sr-picker select:focus-visible{outline:2px solid #286ab7;outline-offset:2px}
+@media(max-width:640px){
+  .small-rna .sr-limits{width:100%;margin-left:20px}
+  .small-rna .sr-length-head h4{font-size:14px}
+  .small-rna .sr-picker select{min-width:84px;padding-inline:9px 26px;font-size:16px;min-height:40px}
+}
+@media print{
+  .small-rna .sr-picker{display:none}
+  .small-rna .sr-limits{font-size:9pt}
+}
+
+.small-rna .sr-strands table{min-width:0;font-size:13px;font-variant-numeric:tabular-nums}
+.small-rna .sr-strands :is(th,td){padding:9px 8px;white-space:nowrap}
+.small-rna .sr-strands tr>:is(:nth-child(2),:nth-child(5),:nth-child(8)){border-left:1px solid #dae4ef;font-weight:600}
+.small-rna .sr-strands tbody tr:last-child:not(:first-child) td{background:#f5f8fc}
+.small-rna .sr-strands table tr>:first-child{text-align:left}

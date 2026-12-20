@@ -62,9 +62,33 @@ class IndexPair(StrictModel):
     i5: str = Field(pattern=r'^[ACGT]{4,24}$')
     i7: str = Field(pattern=r'^[ACGT]{4,24}$')
 
+# Web image ships separately from the workflow. Keep these form defaults in
+# sync with the standalone classifier via the preset parity test.
+RNA_LENGTHS = {
+    'hg38': ('24-32', '20-22'), 'mm39': ('24-32', '20-22'), 'ARS_UCD2': ('24-32', '20-22'),
+    'dm6': ('23-29', '21'), 'GRCz12ab': ('25-30', '20-22'), 'ce11': ('21', '22,26'),
+    'TAIR10': ('', '21-22,24'), 'sacCer3': ('', ''),
+}
+
+
+def validate_lengths(spec):
+    if not spec or not re.fullmatch(r'[0-9]{2}(?:-[0-9]{2})?(?:,[0-9]{2}(?:-[0-9]{2})?)*', spec):
+        raise ValueError('Use lengths such as 21, 23-29 or 22,26')
+    result = set()
+    for item in spec.split(','):
+        bounds = list(map(int, item.split('-')))
+        if not 18 <= bounds[0] <= bounds[-1] <= 35:
+            raise ValueError('Small RNA lengths must be ordered within 18–35 nt')
+        result.update(range(bounds[0], bounds[-1] + 1))
+    return result
+
+
 class Options(StrictModel):
     sample: str = Field(pattern='^'+SAFE_NAME+'$', max_length=48)
-    assay: Literal['chromatin','microc','rnaseq','clip','scrna']
+    assay: Literal['chromatin','microc','rnaseq','scrna']
+    motif_analysis: Literal['auto', 'on', 'off'] = 'auto'
+    small_rna: Literal['auto', 'on', 'off'] = 'auto'
+    small_rna_mapper: Literal['bowtie2', 'starlong'] = 'bowtie2'
     reference: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,32}$')
     mapper: Literal['auto','bowtie2','bwa-mem2','bwa-mem','minimap2','starlong'] = 'auto'
     spike_in: bool = True
@@ -79,6 +103,8 @@ class Options(StrictModel):
     index_pairs: list[IndexPair] = Field(default_factory=list,max_length=96)
     params: dict[str,float|int] = Field(default_factory=dict)
     qc_reference_ranges: dict[str,dict[str,float]|None] = Field(default_factory=dict)
+    pirna_lengths: str | None = Field(default=None, max_length=60)
+    sirna_lengths: str | None = Field(default=None, max_length=60)
     primary_chromosomes: list[str] | None = Field(default=None,max_length=64)
     screen_minimum_reads: int = Field(default=500,ge=1,le=1000000)
     spike_minimum_aligned_bp: int = Field(default=80,ge=20,le=1000)
@@ -124,6 +150,22 @@ class Options(StrictModel):
         refs = {r['id']:r for r in catalog['references']}
         ref = refs.get(self.reference)
         if not ref: raise ValueError('Reference is unavailable')
+        if self.small_rna_mapper != 'bowtie2' and (self.assay != 'rnaseq' or self.small_rna == 'off'):
+            raise ValueError('Enable small RNA screening to choose its aligner')
+        if self.assay != 'rnaseq' and (self.motif_analysis != 'auto' or self.small_rna != 'auto'):
+            raise ValueError('Motif analysis and small RNA screening require RNA')
+        if self.pirna_lengths is not None or self.sirna_lengths is not None:
+            if self.small_rna == 'off':
+                raise ValueError('Enable small RNA screening to customize lengths')
+            if self.assay != 'rnaseq':
+                raise ValueError('Small RNA lengths require RNA-seq')
+            pi, si = RNA_LENGTHS.get(self.reference, ('23-32', '20-22'))
+            if not pi and self.pirna_lengths is not None:
+                raise ValueError('piRNA is disabled for this reference')
+            p = validate_lengths(self.pirna_lengths) if self.pirna_lengths is not None else validate_lengths(pi) if pi else set()
+            s = validate_lengths(self.sirna_lengths) if self.sirna_lengths is not None else validate_lengths(si) if si else set()
+            if p & s:
+                raise ValueError('piRNA and siRNA lengths must not overlap')
         if self.assay == 'scrna':
             if not ref.get('scrna_ready'):
                 raise ValueError('scRNA-seq (Beta) is unavailable for this reference')
@@ -139,7 +181,7 @@ class Options(StrictModel):
                     raise ValueError('DNA screen settings are unavailable for scRNA-seq')
         elif self.assay in RNA_ASSAYS:
             if not ref.get('rna_ready', False):
-                raise ValueError('RNA/CLIP beta is unavailable for this reference')
+                raise ValueError('RNA beta is unavailable for this reference')
         elif not ref['ready']:
             raise ValueError('Reference is unavailable')
         mapper = resolve_mapper(self.mapper,self.assay,ref)
@@ -217,9 +259,9 @@ class BatchSubmission(StrictModel):
     files: list[Submission] = Field(min_length=1, max_length=64)
 
 def schema_payload():
-    return {'params':[{ 'key':k,'label':v[0],'default':v[1],'min':v[2],'max':v[3],'kind':v[4],'group':v[5]} for k,v in PARAMS.items()],
+    return {'small_rna_lengths': RNA_LENGTHS, 'params':[{ 'key':k,'label':v[0],'default':v[1],'min':v[2],'max':v[3],'kind':v[4],'group':v[5]} for k,v in PARAMS.items()],
             'ranges':RANGES,'rna_descriptive_ranges':['primary_mapping_rate','usable_fragment_rate','mitochondrial_fraction'],
             'assays':[{'id':'chromatin','label':'Chromatin','beta':False},{'id':'microc','label':'Micro-C','beta':False},
-                      {'id':'rnaseq','label':'RNA-seq','beta':True},{'id':'clip','label':'CLIP-seq','beta':True},
+                      {'id':'rnaseq','label':'RNA','beta':True},
                       {'id':'scrna','label':'Single cell','beta':True}],
             'metric_profile':'ont_native','library_structure':structure_catalog()}
