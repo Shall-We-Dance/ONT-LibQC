@@ -4,6 +4,7 @@ import io
 import math
 
 import sc_layouts
+import sc_visuals
 import scrna_report
 from scrna_chemistry import scope_label
 from scrna_chemistry_report import _diagram
@@ -44,7 +45,20 @@ def chemistry(s, table):
     scopes, kits = s['scopes'], s['kits']
     found = sorted({d['kit'] for d in scopes.values() if d['kit']})
     content = ''
+    diagrams = []
     for key in found:
+        parts = []
+        for kind, value in sc_layouts.parse_layout(kits[key]['layout']):
+            if kind == 'B':
+                parts.append(('Spatial barcode', 'barcode', value))
+            elif kind == 'U':
+                parts.append(('UMI', 'umi', value))
+            elif kind == 'L':
+                parts.append(('Linker', 'anchor', len(value)))
+            else:
+                parts.append(('Poly(T)', 'anchor', '≥6 bp'))
+        parts.append(('cDNA', 'cdna', 'Variable length'))
+        diagrams.append((kits[key]['label'] + ' · Read 1', parts))
         kit = kits[key]
         members = [d for d in scopes.values() if d['kit'] == key]
         decoded = sum(d['funnel'].get('barcode_exact', 0) + d['funnel'].get('barcode_corrected', 0) for d in members)
@@ -56,6 +70,9 @@ def chemistry(s, table):
                     f'({percent(decoded, units)}).</p>'
                     + '<details><summary>Spatial barcode and UMI structure</summary>'
                     + structure_diagram(kit['layout']) + '</details>')
+    if found:
+        content = (sc_visuals.recovery(scopes, diagrams)
+                   + '<details><summary>Layout matches and library structure</summary>' + content + '</details>')
     unresolved = [(scope, d) for scope, d in scopes.items() if not d['kit']]
     import sc_detect_report
     if not found and not sc_detect_report.unrecognised(s):
@@ -84,7 +101,6 @@ def map_figure(data, level, label):
     from matplotlib.backends.backend_svg import FigureCanvasSVG
     from matplotlib.colors import LinearSegmentedColormap, LogNorm
     from matplotlib.figure import Figure
-    import matplotlib
     x, y, values = data['x'], data['y'], data[label]
     width, height = (max(x) - min(x)) or 1, (max(y) - min(y)) or 1
     # Keep tall or single-column custom arrays within the same physical page as Visium.
@@ -92,8 +108,7 @@ def map_figure(data, level, label):
     plot_height = min(6., max(3., side * height / width))
     fig = Figure(figsize=(side + 1.0, plot_height + .2), layout='constrained', dpi=150)
     ax = fig.subplots()
-    blues = matplotlib.colormaps['Blues']
-    cmap = LinearSegmentedColormap.from_list('single-hue', [blues(v / 100) for v in range(28, 101)])
+    cmap = LinearSegmentedColormap.from_list('density', ['#a5cff3', '#5a9eda', sc_visuals.BLUE, '#103e75'])
     seen = [i for i, v in enumerate(values) if v]
     empty = [i for i, v in enumerate(values) if not v]
     # Marker area in points^2, so that neighbouring positions nearly touch.
@@ -118,7 +133,8 @@ def map_figure(data, level, label):
     ticks = ticks[::max(1, math.ceil(len(ticks) / 7))]
     bar.set_ticks(ticks, labels=[f'{v:,}' for v in ticks])
     bar.ax.minorticks_off()
-    bar.ax.tick_params(labelsize=8)
+    bar.ax.tick_params(labelsize=9, colors='#50657b', length=0, pad=5)
+    bar.ax.yaxis.label.set_color('#394f67')
     bar.outline.set_visible(False)
     buf = io.BytesIO()
     FigureCanvasSVG(fig).print_svg(buf, metadata={'Date': None})
@@ -130,14 +146,19 @@ def capture_map(s, d):
     spot = d['level'] == 'spot'
     place, places = ('spot', 'spots') if spot else ('position', 'positions')
     effective, auto = d['effective_positions'], d['autocorrelation']
-    cards = [(f'{d["positions_with_reads"]:,}', f'of {d["positions"]:,} {places} have a read '
-              f'({percent(d["positions_with_reads"], d["positions"])})'),
+    cards = [(f'{d["reads"]:,}', 'Qualified cDNA on array'),
              (number(effective['estimate']), f'Effective {places}'),
              (f'{d["positions_holding_half_the_reads"]:,}' if d['positions_holding_half_the_reads'] else '—',
               f'{places.capitalize()} holding half of the reads'),
              (f'{auto["i"]:.2f}' if auto else '—', 'Neighbour similarity (Moran’s I)')]
     content = '<div class="sc-grid">' + ''.join(
         f'<div class="sc-stat"><strong>{value}</strong><span>{label}</span></div>' for value, label in cards) + '</div>'
+    if d['positions']:
+        coverage = d['positions_with_reads'] / d['positions']
+        content += (f'<div class="sc-coverage"><div class="atac-heading"><strong>Array coverage</strong>'
+                    f'<span>{d["positions_with_reads"]:,} of {d["positions"]:,} {places} with reads &#160; '
+                    f'<b>{coverage:.1%}</b></span></div><div class="atac-track" aria-hidden="true">'
+                    f'<i style="width:{coverage:.6%};background:{sc_visuals.BLUE}"></i></div></div>')
     unit = place if spot else 'bin'
     figures = []
     for label, title, caption in (('reads', f'Qualified cDNA per {unit}', 'Every cDNA with a listed barcode and a valid UMI.'),

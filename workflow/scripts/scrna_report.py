@@ -9,11 +9,12 @@ from report_provenance import analysis_label
 from rna_report import FAMILIES
 import scrna_metaplot_plot
 import scrna_regions
+import sc_visuals
 from scrna_composition import sublibrary_composition
 from scrna_library_report import library_identity, naming_assets
 from species_composition import render as render_species
-from scrna_chemistry import PARSE, scope_label
-from scrna_chemistry_report import CSS as CHEMISTRY_CSS, render_chemistry
+from scrna_chemistry import LABELS, PARSE, scope_label
+from scrna_chemistry_report import CSS as CHEMISTRY_CSS, render_chemistry, _segments
 
 CSS = """
 .sc-report .report-hero {display:flex;align-items:center;justify-content:space-between;gap:1rem 2rem;flex-wrap:wrap}
@@ -94,32 +95,22 @@ def table(headers, rows):
 
 
 def plot(metrics, rank, noun='Barcode combination'):
-    from matplotlib.backends.backend_svg import FigureCanvasSVG
-    from matplotlib.figure import Figure
-    from matplotlib.ticker import MaxNLocator, ScalarFormatter
-    fig = Figure(figsize=(5.4, 3.0), layout='constrained')
-    ax = fig.subplots()
     if rank:
-        ranks = metrics['ranks']
-        ax.step(range(1, len(ranks) + 1), ranks, where='post', color='#266c9e', linewidth=2, marker='.' if len(ranks) == 1 else None)
-        ax.set(xlabel=noun + ' rank', ylabel='Observed UMIs', xscale='log', yscale='log')
-        if max(ranks) < 15:
-            ax.set_yticks(sorted(set(ranks)))
-            ax.yaxis.set_major_formatter(ScalarFormatter())
-            ax.minorticks_off()
-    else:
+        return image_uri(sc_visuals.rank_figure(metrics['ranks'], noun + ' rank', 'Observed UMIs'))
+    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
+
+    def draw(ax):
         points = metrics['rarefaction']
-        for key, label, color in (('molecules', 'UMIs', '#266c9e'), ('genes', 'Genes', '#168472')):
-            ax.plot([p['units'] for p in points], [p[key] for p in points], label=label, color=color, marker='o', markersize=3)
-        ax.set(xlabel='Gene-assigned units sampled', ylabel='Expected number observed', xlim=(0, None), ylim=(0, None))
-        ax.legend(frameon=False)
-        ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=5))
-    ax.spines[['right', 'top']].set_visible(False)
-    ax.tick_params(labelsize=9)
-    ax.grid(axis='y', alpha=.17)
-    buf = io.BytesIO()
-    FigureCanvasSVG(fig).print_svg(buf, metadata={'Date': None})
-    return image_uri(buf.getvalue())
+        for key, label, color in (('molecules', 'UMIs', sc_visuals.BLUE), ('genes', 'Genes', '#218b81')):
+            ax.plot([p['units'] for p in points], [p[key] for p in points], label=label, color=color,
+                    marker='o', markersize=3.5, linewidth=1.8)
+        ax.set(xlabel='Gene-assigned units sampled', ylabel='Expected count', xlim=(0, None), ylim=(0, None))
+        ax.legend(frameon=False, ncol=2, fontsize=9)
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_locator(MaxNLocator(integer=True, nbins=5))
+            axis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+        ax.grid(axis='y', color='#e5edf5')
+    return image_uri(sc_visuals.figure(draw, (5.6, 2.6)))
 
 
 FAMILY_LABELS = {'protein_coding': 'Protein-coding', 'other': 'Other annotated RNA',
@@ -311,7 +302,7 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
                     ('Qualified cDNA', sum(m['mapping'].values()) if eligible else None)]
         overview_html = ''.join(f'<div><dt>{label}</dt><dd>{format(n, ",") if n is not None else "—"}</dd></div>'
                                 for label, n in overview)
-        pieces = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{sample} · {variant["title"]} ({variant["stage"]})</title>{favicon(mark)}<style>{css}{CSS}</style></head><body class="sc-report">',
+        pieces = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{sample} · {variant["title"]} ({variant["stage"]})</title>{favicon(mark)}<style>{css}{CSS}{sc_visuals.CSS}</style></head><body class="sc-report">',
                   brand_bar(mark, variant['title']),
                   f'<header class="report-hero"><div><h1>{sample}</h1><p>{variant["assay"]} <span class="rna-beta">{variant["stage"]}</span> · {esc(s["assembly"])}</p>'
                   f'<small>{version}</small></div><dl class="sc-overview">{overview_html}</dl></header>']
@@ -339,7 +330,13 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
             navigation.append(('species-composition', 'Species'))
             add_panel(render_species(m['species_composition']), beside_previous=bool(composition))
     import sc_detect_report
-    section(variant['chemistry_title'], sc_detect_report.block(s) + variant['chemistry'](s, table), 'chemistry')
+    chemistry = variant['chemistry'](s, table)
+    if eligible and not variant['frame']:
+        kits = sorted({d['kit'] for d in scopes.values() if d['kit'] in LABELS})
+        diagrams = [(LABELS[k] if k == PARSE else LABELS[k] + ' · Read 1', _segments(k)[0]) for k in kits]
+        chemistry = (sc_visuals.recovery(scopes, diagrams) +
+                     '<details><summary>Library structure and detection evidence</summary>' + chemistry + '</details>')
+    section(variant['chemistry_title'], sc_detect_report.block(s, compact=eligible) + chemistry, 'chemistry')
     for title, content, anchor in variant['extra'](s):
         section(title, content, anchor)
     if not eligible and not variant['frame']:
@@ -364,11 +361,15 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
             section('Barcode and gene yield', '<p>No units passed the barcode, UMI and cDNA length filters.</p>')
         else:
             detail = '<details><summary>Counting details</summary><ul>' + ''.join(f'<li>{note}</li>' for note in notes) + '</ul></details>'
-            section('Barcode and gene yield', '<div class="sc-grid">' + cards + '</div>' + detail, 'gene-yield')
+            yield_bar = sc_visuals.composition('Gene-assigned units', [
+                ('Distinct UMIs', m['molecules'], sc_visuals.BLUE),
+                ('Repeat observations', m['assigned_units'] - m['molecules'], '#98acc1')],
+                f'{m["assigned_units"]:,} counted units')
+            section('Barcode and gene yield', '<div class="sc-grid">' + cards + '</div>' + yield_bar + detail, 'gene-yield')
         stages = [('Barcode decoded', 'decoded'), ('UMI passes sequence QC', 'valid_umi'),
                   ('cDNA ≥30 bp sent to STARlong', 'cdna'), (f'Unique alignment, MAPQ ≥{s["mapq"]}', 'unique'),
                   ('One gene on the expected strand', 'gene')]
-        stage_rows, unassigned_rows = [], []
+        stage_rows, unassigned_rows, flow = [], [], []
         for label, key in stages:
             ns = {}
             for scope, d in scopes.items():
@@ -376,6 +377,7 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
                 n = sum(counts.get(k, 0) for k in ('barcode_exact', 'barcode_corrected')) if key == 'decoded' else counts.get(key, 0)
                 ns[scope] = n
             total = sum(ns.values())
+            flow.append((label, total))
             if 'unassigned' in ns:
                 unassigned_rows.append([label, ns.pop('unassigned')])
             stage_rows.append([label, f'{total:,} ({percent(total, s["non_dimer_units"])})', *ns.values()])
@@ -387,17 +389,30 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
         exact = sum(d['funnel'].get('barcode_exact', 0) for d in scopes.values())
         corrected = sum(d['funnel'].get('barcode_corrected', 0) for d in scopes.values())
         info += f'<p>Decoded barcodes include {exact:,} exact matches and {corrected:,} unique one-base corrections.</p>'
+        if m['molecule_assessment'] == 'evaluated':
+            flow.append(('Used for UMI counting', m['assigned_units']))
+            info += ('<p>UMI counting requires a known capture and exonic or intronic evidence. '
+                     'Units with the same capture, barcode, gene and UMI count as one molecule.</p>')
+        info = (sc_visuals.flow(flow, s['non_dimer_units']) + '<details><summary>Counts by library</summary>'
+                + info + '</details>')
         section('From library unit to gene', info, 'unit-to-gene', beside_previous=True)
         if m['molecules']:
             figures = []
             for rank, title, caption in ((True, variant['unit'].split()[0] + ' rank', 'Each ' + variant['units'][:-1] + ' is ordered by its observed UMIs.'),
                                          (False, 'Observed-depth rarefaction', 'Subsampling uses the gene-assigned units that enter the molecule counts.')):
-                figures.append(f'<figure><h3>{title}</h3><img src="{plot(m, rank, variant["unit"])}" alt="{title}"><figcaption>{caption}</figcaption></figure>')
+                uri = plot(m, rank, variant['unit'])
+                name = 'umi_rank' if rank else 'rarefaction'
+                figures.append(f'<figure><h3>{title}</h3><img src="{uri}" alt="{title}"><figcaption>{caption} '
+                               f'<a href="{uri}" download="{name}.svg">Download SVG</a></figcaption></figure>')
             section('Sequencing depth', '<div class="sc-plots">' + ''.join(figures) + '</div>', 'sequencing-depth')
         mapping = m['mapping']
         cdna = sum(mapping.values())
         mapped = cdna - mapping.get('unmapped', 0)
-        text = f'<p>{mapped:,} of {cdna:,} barcode- and UMI-qualified cDNA inserts mapped to {esc(s["assembly"])} ({percent(mapped, cdna)}).'
+        text = sc_visuals.composition('Qualified cDNA', [
+            ('Unique, MAPQ-pass', mapping.get('unique', 0), sc_visuals.BLUE),
+            ('Other mapped', mapped - mapping.get('unique', 0), '#289b91'),
+            ('Unmapped', cdna - mapped, '#ced9e5')], f'{percent(mapped, cdna)} mapped', 'sc-recovery')
+        text += f'<p>{mapped:,} of {cdna:,} qualified cDNA inserts mapped to {esc(s["assembly"])}.'
         if m['molecule_assessment'] == 'evaluated':
             text += f' Of {m["molecules"]:,} counted UMIs, {m["exonic_molecules"]:,} have exonic evidence and {m["intronic_only_molecules"]:,} have intronic evidence only.'
         text += '</p>'

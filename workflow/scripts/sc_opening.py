@@ -24,77 +24,8 @@ from report_provenance import RELEASE_VERSION, analysis_label
 from report_render import identity_panel_html, library_structure_html
 from report_sublibrary import render_sublibrary_composition
 from scrna_report import image_uri
+from sc_visuals import CSS as VISUAL_CSS
 from species_composition import render as render_species
-
-# Only style the assay panels. The shared hero, QC tables, navigation and export retain the standard CSS.
-PANEL_CSS = '''
-.sc-report .sc-grid {gap:12px;margin-bottom:16px}
-.sc-report .sc-stat {min-width:0;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
-.sc-report .sc-stat strong {font-size:1.45rem;line-height:1.2;letter-spacing:-.025em;color:var(--ink)}
-.sc-report .sc-stat span {display:block;margin-top:5px;font-size:.88rem;line-height:1.4}
-.sc-report .sc-wrap {border:1px solid var(--line);border-radius:8px;margin:14px 0}
-.sc-report .sc-table {margin:0;font-size:.9rem}
-.sc-report .sc-table th,.sc-report .sc-table td {vertical-align:middle;line-height:1.4;padding:10px 12px}
-.sc-report .sc-table tbody tr:last-child>* {border-bottom:0}
-.sc-report .sc-plots {margin:12px 0}
-.sc-report .sc-plots figure {display:flex;flex-direction:column;padding:16px;border-radius:8px}
-.sc-report .sc-plots h3 {font-size:1rem;margin:0 0 10px}
-.sc-report .sc-plots img {min-width:0;object-fit:contain}
-.sc-report .sc-plots figcaption {display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;
-  font-size:.82rem;line-height:1.45;margin-top:auto;padding-top:10px}
-.sc-report .sc-plots figcaption a {white-space:nowrap;margin-left:auto}
-.sc-report .sc-recognised {gap:10px;margin-bottom:16px}
-.sc-report .sc-recognised>div {border-left:3px solid var(--line);padding:.75rem 1rem}
-.sc-report .sc-recognised>div:only-child {grid-column:1/-1}
-.sc-report .sc-recognised dd {margin-top:4px}
-.sc-report .sc-molecule {padding:12px 16px}
-.sc-report .sc-molecule h4 {margin-top:.4rem}
-.sc-report .sc-molecule .library-diagram-note {text-align:center}
-.sc-report .sc-split {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:center}
-.sc-report .sc-split>* {min-width:0}
-.sc-report .sc-split .sc-plots,.sc-report .sc-plots:has(>figure:only-child) {grid-template-columns:minmax(0,1fr)}
-.sc-report .sc-plots>figure:only-child {box-sizing:border-box;width:100%;max-width:660px;justify-self:center}
-.sc-report .sc-split .sc-plots {margin:0}
-.sc-report .sc-split p {line-height:1.55}
-.sc-report .sc-split p:first-child {margin-top:0}
-.sc-report .sc-split .sc-wrap:last-child {margin-bottom:0}
-.sc-report .sc-section-pair>.report-section {margin:0}
-@media screen and (min-width:960px){
-  .sc-report #spatial .sc-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
-  .sc-report .sc-section-pair {align-items:stretch;gap:18px}
-}
-@media screen and (max-width:959px){
-  .sc-report .sc-split {grid-template-columns:minmax(0,1fr);gap:14px}
-  .sc-report .sc-section-pair>.report-section {margin:18px 0}
-}
-@media screen and (max-width:680px){
-  .sc-report .sc-stat,.sc-report .sc-plots figure {padding:10px}
-  .sc-report .sc-grid {gap:8px}
-  .sc-report .sc-stat strong {font-size:1.16rem}
-  .sc-report .sc-table th,.sc-report .sc-table td {font-size:.8rem;padding:8px 6px}
-  .sc-report .sc-stat span {font-size:.8rem}
-}
-@media print {
-  .sc-report .report-section>h2 {margin-bottom:2mm;padding-bottom:1mm}
-  .sc-report .report-section {margin-top:3mm}
-  .sc-report p {font-size:9pt;margin:2mm 0}
-  .sc-report .sc-split {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10pt;break-inside:avoid}
-  .sc-report .sc-split .sc-grid {gap:4pt}
-  .sc-report .sc-stat {padding:6pt}
-  .sc-report .sc-stat strong {font-size:13pt}
-  .sc-report .sc-stat span,.sc-report .sc-split p {font-size:8pt}
-  .sc-report .sc-split .sc-table :is(th,td) {font-size:8pt}
-  .sc-report #spatial .sc-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
-  .sc-report .sc-split .sc-plots img {max-height:56mm}
-  .sc-report .sc-plots,.sc-report .sc-grid {break-inside:avoid}
-  .sc-report .sc-plots figure {display:block;padding:6px}
-  .sc-report .sc-plots img {max-height:80mm}
-  .sc-report a[download] {display:none}
-  .sc-report .sc-wrap {overflow:visible}
-  .sc-report .sc-table :is(td,th) {white-space:normal;overflow-wrap:anywhere;font-size:8pt;padding:4pt}
-}
-'''
-
 
 # The metric rows of the standard report (report_render.render_sample_report), in its order.
 ONT_KEYS = ['raw_reads', 'sequencing_yield_call', 'mean_read_q', 'raw_median_bp', 'raw_n50_bp', 'complete_read_rate']
@@ -190,7 +121,7 @@ def opening(summary, hero_label, assay_label, modality_nav, *, extra_css='', str
                    if key not in key_metrics and not (LIBRARY_ROWS and key == 'adapter_dimer_call')]
     if structure is None:
         structure = library_structure_html(metric, adapter, rows)
-    page = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{sample} · ONT-LibQC</title>{favicon(mark)}<style id="report-base-style">{REPORT_CSS}</style><style>{extra_css}{PANEL_CSS}</style></head><body>
+    page = f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{sample} · ONT-LibQC</title>{favicon(mark)}<style id="report-base-style">{REPORT_CSS}</style><style>{extra_css}{VISUAL_CSS}</style></head><body>
 {brand_bar(mark)}
 <header class='report-hero'><h1 class='sample-name'>{sample}</h1><div class='hero-meta'><span>{html.escape(hero_label)}</span><span>{html.escape(summary['assembly'])}</span><span>{metric['raw_reads']:,} raw molecules</span><span class="report-version" title="Report release and original analysis date">{version}</span></div></header>
 <nav class='report-nav' aria-label='Report sections'>{''.join(f"<a href='#{anchor}'>{html.escape(label)}</a>" for anchor, label in nav)}</nav>

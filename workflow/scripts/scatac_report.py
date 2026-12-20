@@ -1,6 +1,6 @@
 """Offline aggregate report for shallow single-cell ATAC libraries."""
 import html
-import io
+from sc_visuals import BLUE, GRAY, figure, rank_figure
 
 import sc_detect_report
 import sc_layouts
@@ -9,50 +9,6 @@ from scrna_chemistry import scope_label
 from scrna_chemistry_report import CSS as CHEMISTRY_CSS, _diagram
 from scrna_report import CSS, image_uri, percent, table
 
-BLUE, GRAY = '#2374b9', '#8ba0b5'
-ATAC_CSS = '''
-.sc-report .atac-summary {font-variant-numeric:tabular-nums;min-width:0}
-.sc-report .atac-support,.sc-report .atac-heading,.sc-report .atac-share {
-  display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:.9rem}
-.sc-report .atac-heading {justify-content:space-between;margin:14px 0 10px}
-.sc-report .atac-heading span,.sc-report .atac-support span,.sc-report .atac-note {
-  color:var(--muted);font-size:.85rem}
-.sc-report .atac-support b,.sc-report .atac-heading b {color:#2066a3;font-size:1rem}
-.sc-report .atac-support b {margin-left:auto}
-.sc-report .atac-locus {display:flex;align-items:center;gap:3px;margin:0 0 14px}
-.sc-report .atac-locus span {background:#eaf1f8;color:#415770;padding:9px 12px;text-align:center;
-  font-size:.85rem;border-radius:5px;font-weight:600}
-.sc-report .atac-locus .atac-bc {flex:2;background:#dcecff;color:#1a5c9c}
-.sc-report .atac-locus .atac-linker {flex:1;background:#def2f0;color:#16665f}
-.sc-report .atac-locus small {display:inline-block;font-size:.8rem;font-weight:400}
-.sc-report .atac-track {display:flex;overflow:hidden;border-radius:5px;background:#e5edf5;height:18px}
-.sc-report .atac-key {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 16px}
-.sc-report .atac-key div {font-size:.84rem;color:var(--muted);line-height:1.5}
-.sc-report .atac-key i {display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
-.sc-report .atac-key strong {color:var(--ink);font-size:1rem;margin-right:6px}
-.sc-report .atac-share {display:grid;grid-template-columns:5rem 1fr 4rem;margin:12px 0}
-.sc-report .atac-share b {text-align:right}
-.sc-report .atac-share .atac-track {height:10px}
-.sc-report .atac-summary .sc-stat {padding:12px 14px}
-.sc-report .atac-summary .sc-stat strong {font-size:1.4rem}
-.sc-report .atac-summary .sc-stat small {font-size:.86rem;color:var(--muted);font-weight:500}
-.sc-report .atac-summary .sc-table th,.sc-report .atac-summary .sc-table td {padding:8px 12px}
-.sc-report .atac-summary .atac-note {margin:12px 0 0}
-@media screen and (max-width:680px) {
-  .sc-report .atac-key {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .sc-report .atac-locus span {font-size:.78rem;padding:7px 4px}
-  .sc-report .atac-support span {order:3;width:100%}
-  .sc-report .atac-summary .sc-stat {padding:10px}
-  .sc-report .atac-summary .sc-stat strong {font-size:1.15rem}
-  .sc-report .atac-summary .sc-stat small {display:block}
-}
-@media print {
-  .sc-report .atac-key,.sc-report .atac-locus,.sc-report .atac-track {print-color-adjust:exact}
-  .sc-report .atac-summary {break-inside:avoid}
-  .sc-report .atac-summary .sc-stat {padding:5pt}
-  .sc-report .atac-summary .sc-table :is(td,th) {padding:3pt;font-size:8pt}
-}
-'''
 STATUS = {'unresolved': 'No supported cell-barcode layout was found at the i5 position.',
           'insufficient_evidence': 'Too few tagmentation units were found to test for a cell-barcode layout.',
           'mixed_or_ambiguous': 'More than one cell-barcode layout is supported, so none was used.'}
@@ -68,24 +24,6 @@ def number(value, digits=0):
         scale = 10 ** max(0, len(str(int(value))) - 3)
         return f'{round(value / scale) * scale:,.0f}'
     return f'{value:,.{digits}f}'
-
-
-def figure(draw, size=(5.4, 3.0)):
-    from matplotlib.backends.backend_svg import FigureCanvasSVG
-    from matplotlib.figure import Figure
-    fig = Figure(figsize=size, layout='constrained')
-    ax = fig.subplots()
-    draw(ax)
-    ax.spines[['right', 'top']].set_visible(False)
-    ax.spines[['left', 'bottom']].set_color('#c6d4e2')
-    ax.tick_params(which='both', labelsize=10, colors='#50657b', length=0, pad=5)
-    for axis in (ax.xaxis, ax.yaxis):
-        axis.label.set_color('#394f67')
-        axis.label.set_size(10)
-    ax.set_axisbelow(True)
-    buf = io.BytesIO()
-    FigureCanvasSVG(fig).print_svg(buf, metadata={'Date': None})
-    return buf.getvalue()
 
 
 def size_figure(sizes):
@@ -114,31 +52,6 @@ def tss_figure(tss):
         ax.set(xlabel='Distance from TSS (bp)', ylabel='Relative cut density',
                xlim=(-2000, 2000), ylim=(0, 1.12 * max(1, max(profile))))
         ax.set_xticks([-2000, -1000, 0, 1000, 2000], ['−2,000', '−1,000', 'TSS', '+1,000', '+2,000'])
-        ax.grid(axis='y', color='#e5edf5')
-    return figure(draw, (5.6, 2.6))
-
-
-def rank_figure(ranks):
-    from matplotlib.ticker import StrMethodFormatter
-
-    def draw(ax):
-        x = range(1, len(ranks) + 1)
-        ax.step(x, ranks, where='post', color=BLUE, linewidth=1.8)
-        ax.fill_between(x, ranks, .8, step='post', color=BLUE, alpha=.10)
-        ax.set(xlabel='Barcode rank', ylabel='Library units', xscale='log', yscale='log',
-               ylim=(.8, max(2, max(ranks) * 1.3)), xlim=(.9, max(2, len(ranks) * 1.08)))
-        for k in ((1,) if len(ranks) == 1 else (10, 100, 1000)):
-            if k <= len(ranks):
-                ax.scatter(k, ranks[k - 1], s=26, color=BLUE, edgecolors='white', zorder=3)
-        for axis, maximum in ((ax.xaxis, len(ranks)), (ax.yaxis, max(ranks))):
-            ticks = [10 ** i for i in range(len(str(maximum)))]
-            if axis is ax.yaxis and ticks[-1] * 10 <= maximum * 1.3:
-                ticks.append(ticks[-1] * 10)
-            if maximum < 10:
-                ticks = list(range(1, maximum + 1))
-            axis.set_ticks(ticks)
-            axis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-        ax.minorticks_off()
         ax.grid(axis='y', color='#e5edf5')
     return figure(draw, (5.6, 2.6))
 
@@ -365,5 +278,5 @@ def render(s):
     lost = sc_detect_report.unrecognised(s)
     page, scopes = sc_opening.opening(s, sc_detect_report.hero(s, 'scATAC-seq · Beta'),
                                       'Not recognised' if lost else 'scATAC-seq', navigation,
-                                      extra_css=CHEMISTRY_CSS + CSS + sc_detect_report.CSS + ATAC_CSS, structure=structure)
+                                      extra_css=CHEMISTRY_CSS + CSS + sc_detect_report.CSS, structure=structure)
     return sc_opening.finish(page, scopes, s, sections)
