@@ -124,6 +124,7 @@ def job_resources(key, reference, catalog, jobdir, mounts, index_files):
     if parts:
         for name in extra:
             mounts.bind(barcodes / name, f'{base}/barcodes/{name}')
+        cfg['primary_chromosomes'] = reference['primary_chromosomes']
         cfg['chrom_sizes'] = mounts.bind(reference['chrom_sizes'], base + '/chrom.sizes')
         cfg['bowtie2_index'] = base + '/atac/index'
         for part in parts:

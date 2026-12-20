@@ -249,13 +249,33 @@ def observe(units, gaps):
 def decide(supported, evidence, kits, found=None):
     """The library type from the kits its reads support: one type, a mixture, or none."""
     by_type = defaultdict(list)
+    reads = Counter()
+    parents = defaultdict(set)
+    taken = set()
+    # With equal parent support, an overlapping barcode list cannot decide the
+    # modality by iteration order. Keep unrelated, independently supported kits.
+    tied = set()
     for key in supported:
-        by_type[kits[key]['type']].append(key)
-    reads = {kind: sum(evidence[key]['own_parents'] for key in found) for kind, found in by_type.items()}
-    if found is not None:
-        # A concatemer may support several layouts. Count each parent once per modality.
-        reads = {kind: len({parent for key in keys for parent, _ in found[key].values()})
-                 for kind, keys in by_type.items()}
+        other = evidence[key].get('rival_of')
+        if other and kits[key]['type'] != kits[other]['type'] and evidence[key]['parents'] == evidence[other]['parents']:
+            tied.add(other)
+    for key in supported:
+        row = evidence[key]
+        if row.get('verdict') == 'rival':
+            continue
+        if key in tied:
+            if found is not None:
+                taken.update(found[key])
+            continue
+        kind = kits[key]['type']
+        by_type[kind].append(key)
+        if found is None:
+            reads[kind] += row['own_parents']
+        else:
+            # Match settle's ownership rule and count concatemer parents once per modality.
+            parents[kind].update(parent for unit, (parent, _) in found[key].items() if unit not in taken)
+            taken.update(found[key])
+            reads[kind] = len(parents[kind])
     order = sorted(by_type, key=lambda kind: -reads[kind])
     if not order:
         return {'status': 'unrecognised', 'type': None, 'kits': [], 'also': []}

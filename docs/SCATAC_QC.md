@@ -47,7 +47,7 @@ The report opens like every ONT-LibQC sample report: status cards for the whole 
 
 **Fragments** shows the length of usable fragments on primary chromosomes, measured on the molecule between the two adapters. The table splits them at 147 and 294 bp into nucleosome-free, one-nucleosome and longer fragments.
 
-**Genome alignment** aligns non-dimer units with the chromatin workflow's Bowtie 2 settings. A fragment is usable at MAPQ 20 or higher with at least 30 bp and 80% of the insert aligned. Mitochondrial fragments are counted separately.
+**Genome alignment** aligns non-dimer units with the chromatin workflow's Bowtie 2 settings. A fragment is usable at MAPQ 20 or higher with at least 30 bp and 80% of the insert aligned. Mitochondrial fragments are counted separately. The portal uses the reference’s configured primary chromosomes for fragment lengths and TSS enrichment. For standalone runs, use `--primary` to specify a comma-separated list. The CLI default includes all non-mitochondrial sequences.
 
 **TSS enrichment** counts both ends of each fragment as cut sites. Cut sites are piled up within 2,000 bp of one transcription start per gene and divided by the mean of the outer 100 bp on each side. The score is the mean of the central 101 bp. The report gives its sampling error and withholds the score when fewer than 50 cut sites fall in the flanks.
 

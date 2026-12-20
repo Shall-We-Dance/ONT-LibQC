@@ -10,8 +10,7 @@ import sc_calls
 import sc_detect
 import sc_detect_report
 import sc_layouts
-from library_sequences import rc
-from scrna_chemistry import LABELS, TENX, Unit
+from scrna_chemistry import LABELS, Unit
 from test_scrna_qc import REF, X, detect, fixture
 
 rng = random.Random(53)
@@ -117,6 +116,23 @@ class TestLibraryType(unittest.TestCase):
         self.assertEqual(call['also'], [{'type': 'scrna', 'kits': ['rna-kit'], 'reads': 40}])
         call = self.decide(empty)
         self.assertEqual((call['status'], call['type'], call['kits']), ('unrecognised', None, []))
+
+    def test_shared_visium_barcodes_are_not_an_independent_rna_library(self):
+        for n, shared, barcodes in [(12, 6, 1), (24, 12, 6)]:
+            found = {'array': units(n), 'rna-kit': units(shared, barcodes)}
+            supported, evidence = sc_calls.settle(found, n, layout_units=dict.fromkeys(found, n))
+            call = sc_detect.decide(supported, evidence, self.KITS, found)
+            self.assertEqual((call['status'], call['type'], call['also']), ('identified', 'spatial', []))
+        tied = {'array': units(24), 'rna-kit': units(24)}
+        self.assertEqual(self.decide(tied)['status'], 'unrecognised')
+        call = self.decide({**tied, 'atac-kit': units(24, first=24)})
+        self.assertEqual((call['status'], call['type']), ('identified', 'scatac'))
+
+    def test_mixed_support_excludes_units_already_explained(self):
+        found = {'array': units(50), 'rna-kit': units(20, first=40)}
+        supported, evidence = sc_calls.settle(found, 60)
+        call = sc_detect.decide(supported, evidence, self.KITS, found)
+        self.assertEqual(call['also'], [{'type': 'scrna', 'kits': ['rna-kit'], 'reads': 10}])
 
     def test_frame_for_an_unrecognised_library(self):
         nothing = {'anchor': None, 'barcode_bases': None}
@@ -282,6 +298,13 @@ class TestReportBlock(unittest.TestCase):
         page = sc_detect_report.block({'recognition': call})
         self.assertIn('This file also holds scRNA-seq reads', page)
         self.assertIn('<code>--type scrna</code>', page)
+        call.update(requested='scrna', analysed_as='scrna')
+        for compact in (True, False):
+            page = sc_detect_report.block({'recognition': call}, compact=compact)
+            self.assertIn('analyses the scRNA-seq part', page)
+            self.assertIn('<code>--type scatac</code>', page)
+            self.assertNotIn('<code>--type scrna</code>', page)
+            self.assertNotIn('analyses the scATAC-seq part', page)
         forced = recognition(requested='scatac', analysed_as='scatac')
         self.assertIn('The library type was set to scATAC-seq', sc_detect_report.block({'recognition': forced}))
         self.assertFalse(sc_detect_report.unrecognised({'recognition': forced}))

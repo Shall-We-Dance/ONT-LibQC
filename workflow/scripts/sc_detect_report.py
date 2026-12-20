@@ -118,7 +118,7 @@ def block(summary, *, compact=False):
     if call['kits']:
         found = [kits[key] for key in call['kits']]
         reads = call.get('supporting_reads', sum(c['own_parents'] for c in found))
-        facts = [('Library type', TYPES[call['type']], ''), ('Platform', join(c['platform'] for c in found), ''),
+        facts = [('Detected type' if call['analysed_as'] != call['type'] else 'Library type', TYPES[call['type']], ''), ('Platform', join(c['platform'] for c in found), ''),
                  ('Kit', join(c['kit'] for c in found), ''), ('Barcoding', join(c['barcoding'] for c in found), 'wide')]
         notes.append(f'Recognised from the first {call["probed_reads"]:,} reads: {reads:,} of the {tested:,} reads with '
                      f'a library unit ({percent(reads, tested)}) carry this layout with a listed barcode.')
@@ -132,8 +132,15 @@ def block(summary, *, compact=False):
     for other in call['also']:
         names = join(kits[key]['platform'] + ' ' + kits[key]['kit'] for key in other['kits'])
         notes.append(f'<strong>This file also holds {TYPES[other["type"]]} reads</strong> ({html.escape(names)}; '
-                     f'{other["reads"]:,} reads, {percent(other["reads"], tested)} of those tested). This report '
-                     f'analyses the {TYPES[call["type"]]} part. Run the rest with <code>--type {other["type"]}</code>.')
+                     f'{other["reads"]:,} reads, {percent(other["reads"], tested)} of those tested).')
+    if call['also']:
+        selected = call['analysed_as']
+        detected = [call['type'], *(other['type'] for other in call['also'])]
+        if selected in detected:
+            notes.append(f'This report analyses the {TYPES[selected]} part.')
+        for kind in detected:
+            if kind != selected:
+                notes.append(f'Run the {TYPES[kind]} analysis with <code>--type {kind}</code>.')
     if call['requested'] != 'auto' and call['requested'] != call['type']:
         notes.append(f'The library type was set to {TYPES[call["requested"]]} with <code>--type</code>; '
                      'the reads did not decide it.')

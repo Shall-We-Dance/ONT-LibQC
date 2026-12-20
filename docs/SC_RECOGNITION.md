@@ -60,7 +60,7 @@ A unit supports a kit when it carries the kit's whole layout with a barcode from
 Two rules keep kits apart whose lists share barcodes by chance. About a tenth of the 3′ v2 barcodes are also on the 3′ v3 list, and about a tenth of the Multiome GEX barcodes are on the 3′ v4 list.
 
 - **Each unit counts for one kit.** Kits are taken in order of the reads they explain, and a later kit keeps only the units that no earlier kit explains. A 3′ v2 library is therefore v2, and the v3 list is reported as explained by another kit.
-- **Two kits that explain the same units stay ambiguous.** If a second kit explains at least half of the units of the first, the reads cannot tell them apart and no kit is named.
+- **Two kits that explain the same units stay ambiguous.** A second kit that meets the raw thresholds but lacks independent support remains a competing explanation if it matches at least half the units of the first kit. It does not establish a second library type. If competing types have equal read support, neither decides the type.
 
 The library type is the type of the recognised kit. The same rule is used inside each workflow, where every sample index is tested on all its reads.
 
@@ -68,7 +68,7 @@ The 10x gene-expression kits, Multiome GEX and Visium all read as a 16-base barc
 
 ### A file with two library types
 
-If kits of two types are recognised, the report names both. It analyses the type with more reads and says how to run the other one with `--type`. This happens when a Multiome gene-expression and ATAC library are pooled on one flow cell. One run produces one report.
+If kits of two types have independent support, the report names both. It analyses the type with more reads and says how to run the other one with `--type`. This happens when a Multiome gene-expression and ATAC library are pooled on one flow cell. One run produces one report.
 
 ### When nothing is recognised
 
