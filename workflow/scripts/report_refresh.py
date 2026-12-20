@@ -464,10 +464,13 @@ def refresh_library_tables(text, metric):
                 groups[group['tag']].setdefault(row['start'], []).append(cell)
         headers, = groups['thead'].values()
         rows = list(groups['tbody'].values())
-        if (len(rows) != len(scopes) or any(len(row) != len(headers) for row in rows)
-                or any(label(row[0]) != s.get('scope_name', s['scope_id']) for row, s in zip(rows, scopes))):
+        # Clear contamination screens put the pooled count in the caption.
+        has_total = bool(rows and rows[0] and 'matrix-total' in rows[0][0]['parent']['attrs'].get('class', '').split())
+        row_scopes = scopes if has_total else libraries
+        if (len(rows) != len(row_scopes) or any(len(row) != len(headers) for row in rows)
+                or any(label(row[0]) != s.get('scope_name', s['scope_id']) for row, s in zip(rows, row_scopes))):
             raise ValueError('Library matrix does not match the retained metrics')
-        for cells, scope in zip(rows[1:], libraries):
+        for cells, scope in zip(rows[1:] if has_total else rows, libraries):
             row = cells[0]['parent']
             opening = text[row['start']:row['open_end']]
             color = scope_color(scope['scope_id'])
@@ -484,7 +487,7 @@ def refresh_library_tables(text, metric):
             if not detail:
                 headings = ''.join(f"<th scope='col'>{metric_heading(k, compact=True)}</th>" for k in [key, *missing])
                 changes.append((headers[col], headings))
-            for cells, scope in zip(rows, scopes):
+            for cells, scope in zip(rows, row_scopes):
                 old = parsed.fragment(cells[col])
                 value = old
                 if detail:

@@ -316,7 +316,7 @@ def index_pair_distance(left, right, maximum_edit=1):
 def cluster_index_pairs(units, single_fraction=.90, minimum_informative=20,
                         minimum_cluster_units=20, minimum_cluster_fraction=.01,
                         expected_text="", variant_max_edit=2,
-                        variant_dominance_ratio=5.0, maximum_index_length=14):
+                        variant_dominance_ratio=5.0, maximum_index_length=14, fixed_pairs=None):
     informative = [u for u in units if u["p5_detected"] and u["p7_detected"] and u["i5"] is not None and u["i7"] is not None]
     exact = collections.Counter((u["i5"], u["i7"]) for u in informative
                                 if u["i5"] is not None and u["i7"] is not None
@@ -324,7 +324,10 @@ def cluster_index_pairs(units, single_fraction=.90, minimum_informative=20,
     expected = parse_expected_index_pairs(expected_text)
     seeds = []
     suppressed_variants = []
-    if expected:
+    if fixed_pairs is not None:
+        # Preserve physical index identities and ordering from the original pool.
+        seeds = [dict(pair, seed_support=0) for pair in fixed_pairs]
+    elif expected:
         seeds = [{"name": x["name"], "i5": x["i5"], "i7": x["i7"], "seed_support": 0}
                  for x in expected]
     else:
@@ -359,9 +362,10 @@ def cluster_index_pairs(units, single_fraction=.90, minimum_informative=20,
         if not seeds and exact:
             (i5, i7), count = exact.most_common(1)[0]
             seeds.append({"name": None, "i5": i5, "i7": i7, "seed_support": count})
-    seeds.sort(key=lambda x: (-x["seed_support"], x["i5"], x["i7"]))
+    if fixed_pairs is None:
+        seeds.sort(key=lambda x: (-x["seed_support"], x["i5"], x["i7"]))
     for number, seed in enumerate(seeds, 1):
-        seed["scope_id"] = f"lib{number:02d}"
+        seed.setdefault("scope_id", f"lib{number:02d}")
         seed["name"] = seed["name"] or seed["scope_id"]
         seed["unit_ids"] = []
         seed["informative_support"] = 0
@@ -493,6 +497,8 @@ def cmd_prepare(args):
     structure = normalize_structure(json.loads(getattr(args, 'library_structure', '{}')))
     umi_sizes = umi_lengths(structure)
     inner_umi_bases = umi_sizes.get('before_insert', 0) + umi_sizes.get('after_insert', 0)
+    routing = json.loads(Path(args.routed_units).read_text()) if getattr(args, 'routed_units', None) else None
+    selected = set(routing['units']) if routing else None
     structure_rejected = 0
     for path in (args.inserts, args.legs, args.leg1, args.leg2, args.read_table, args.index_assignments,
                  args.summary, args.raw_lengths, args.insert_lengths):
@@ -519,11 +525,13 @@ def cmd_prepare(args):
                 retained.append(unit)
             else:
                 structure_rejected += 1
-        units = retained
-        complete_reads += int(bool(units)); concatemer_reads += int(len(units) > 1)
-        for number, unit in enumerate(units, 1):
+        # Number before filtering: a concatemer may have units in different reports.
+        numbered = [(f"{read_id}|u{number}", unit) for number, unit in enumerate(retained, 1)]
+        if selected is not None:
+            numbered = [(uid, u) for uid, u in numbered if uid in selected]
+        complete_reads += int(bool(numbered)); concatemer_reads += int(len(numbered) > 1)
+        for unit_id, unit in numbered:
             unit_count += 1
-            unit_id = f"{read_id}|u{number}"
             ins_seq = seq[unit["start"]:unit["end"]]
             ins_qual = qual[unit["start"]:unit["end"]]
             insert_lengths.append(len(ins_seq))
@@ -543,11 +551,14 @@ def cmd_prepare(args):
                 "template_identity": None, "umis": unit["umis"],
                 "umi_sequence": unit["umi_sequence"], "umi_status": unit["umi_status"],
             })
+    if selected is not None and unit_count != len(selected):
+        raise ValueError("Routed units differ from original pool")
     pairing, assignments = cluster_index_pairs(
         units_all, args.single_index_pair_fraction, args.minimum_index_informative_units,
         args.minimum_index_cluster_units, args.minimum_index_cluster_fraction, args.expected_index_pairs,
         args.index_variant_max_edit, args.index_variant_dominance_ratio,
-        maximum_index_length=24 if structure["mode"] == "custom" else 14)
+        maximum_index_length=24 if structure["mode"] == "custom" else 14,
+        fixed_pairs=routing["pairs"] if routing else None)
     unit_scope = {row["unit_id"]: row["scope_id"] for row in assignments if row["scope_id"]}
     pair_by_scope = {pair["scope_id"]: pair for pair in pairing["pairs"]}
     raw_dimer_reads = set()

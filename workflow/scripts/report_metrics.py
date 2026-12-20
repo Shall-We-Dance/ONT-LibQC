@@ -660,7 +660,7 @@ def table_label_script(libraries):
     return f'<script data-libraries="{catalog}">{script}</script>'
 
 
-def scoped_matrix_html(scopes, keys, ranges, leading=()):
+def scoped_matrix_html(scopes, keys, ranges, leading=(), *, summary=False):
     """One row per scope and one column per metric. ``leading`` is (title, cell(scope)) pairs shown first."""
     head = ''.join(f"<th scope='col'>{html.escape(title)}</th>" for title, _ in leading)
     # A sublibrary's reconstruction value is its share of all reads; say it once in the heading, not in every cell.
@@ -679,15 +679,16 @@ def scoped_matrix_html(scopes, keys, ranges, leading=()):
         attrs = " class='matrix-total'" if library == 'total' else f" style='--library-color:{scope_color(library)}'"
         rows.append(f"<tr{attrs}><th scope='row'>{name}</th>{cells}</tr>")
     # Its own class: the row-per-metric rules of .qc-metrics do not apply to this orientation.
-    return ("<div class='table-scroll matrix-scroll' tabindex='0' aria-label='QC metrics by library; scroll for more rows and columns'>"
+    frame = "table-scroll matrix-scroll" + (" qc-summary" if summary else "")
+    return (f"<div class='{frame}' tabindex='0' aria-label='QC metrics by library; scroll for more rows and columns'>"
             f"<table class='qc-matrix'><thead><tr><th scope='col'>Library</th>{head}</tr></thead>"
             f"<tbody>{''.join(rows)}</tbody>"
             f"<tfoot><tr class='matrix-reference'><th scope='row'>Reference</th>{reference}</tr></tfoot></table></div>")
 
 
-def scoped_table_html(scopes, keys, ranges, *, leading_rows="", leading=()):
-    if len(scopes) - 1 > WIDE_SCOPES:
-        return scoped_matrix_html(scopes, keys, ranges, leading)
+def scoped_table_html(scopes, keys, ranges, *, leading_rows="", leading=(), library_rows=False):
+    if len(scopes) > 1 and (library_rows or len(scopes) - 1 > WIDE_SCOPES):
+        return scoped_matrix_html(scopes, keys, ranges, leading, summary=library_rows)
     heads=''.join(f"<th>{html.escape(x.get('scope_name',x.get('scope_id','Total')))}</th>" for x in scopes)
     single = " qc-single" if len(scopes) == 1 else ""
     return f"<div class='table-scroll' tabindex='0' aria-label='QC metrics; scroll horizontally for additional columns'><table class='qc-metrics{single}'><tr><th>Metric</th>{heads}<th>Reference</th></tr>{leading_rows}{scoped_metric_rows(scopes, keys, ranges)}</table></div>"

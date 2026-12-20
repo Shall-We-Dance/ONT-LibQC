@@ -105,8 +105,25 @@ class ReferenceMounts:
         return args
 
 def job_config(options,catalog,jobdir,cores):
+    mounts = ReferenceMounts()
+    if not options.mixed_references:
+        return _config(options, catalog, jobdir, cores, mounts), mounts
+    configs = {}
+    for choice in options.reference_options():
+        configs[choice.reference] = _config(choice, catalog, jobdir, cores, mounts, choice.reference)
+    cfg = configs[options.reference]
+    cfg['references'] = {k: v['references'][k] for k, v in configs.items()}
+    cfg['mixed_references'] = {k: {'mapper': v['samples'][options.sample]['mapper'],
+                                   'spike_in': v['spike_in']} for k, v in configs.items()}
+    # Use the selected competitors even on installations with no general species panel.
+    cfg['species_composition'] = {'indexes': {k: ref['bowtie2_index'] for k, ref in cfg['references'].items()},
+                                  **{k: v for k, v in cfg.get('species_composition', {}).items() if k != 'indexes'}}
+    return cfg, mounts
+
+
+def _config(options, catalog, jobdir, cores, mounts, namespace=''):
     from .schema import PARAMS, RANGES
-    ref=copy.deepcopy(catalog['references'][options.reference]); mounts=ReferenceMounts()
+    ref=copy.deepcopy(catalog['references'][options.reference])
     species = catalog.get('species_composition') or {}
     if 'random_match_rate' in species:
         rate = float(species['random_match_rate'])
@@ -119,7 +136,7 @@ def job_config(options,catalog,jobdir,cores):
             raise ValueError('Single-cell RNA requires an available STARlong index')
         resources = scrna_catalog.job_resources(options.reference,ref,catalog,jobdir,mounts,bt2_files)
         return {'default_reference': options.reference, 'output_dir': '.work', 'report_dir': 'report',
-                'scrna': resources}, mounts
+                'scrna': resources}
     reference={k:mounts.path(ref[k],prefix=k.endswith('_index')) for k in ('fasta','chrom_sizes','annotation','te_bed','bowtie2_index','bwa_mem2_index','bwa_index') if ref.get(k)}
     if ref.get('te_source'):reference['te_source']=ref['te_source']
     mapper=resolve_mapper(options.mapper,options.assay,ref)
@@ -134,7 +151,8 @@ def job_config(options,catalog,jobdir,cores):
                                      ('mirbase_mature', mirbase, 'mature')):
                 if value:
                     suffix = ''.join(Path(value).suffixes[-2:]) if str(value).endswith('.gz') else Path(value).suffix
-                    reference[key] = mounts.bind(value, f'/refs/small-rna/{name}{suffix}')
+                    folder = f'/refs/small-rna/{namespace}' if namespace else '/refs/small-rna'
+                    reference[key] = mounts.bind(value, f'{folder}/{name}{suffix}')
             if ref.get('small_rna_mirbase_species'):
                 reference['small_rna_mirbase_species'] = str(ref['small_rna_mirbase_species'])
             if 'small_rna_pirna' in ref:
@@ -155,7 +173,9 @@ def job_config(options,catalog,jobdir,cores):
             db=json.loads(Path(spec['database_manifest']).read_text()); h=db['host_indexes'][options.reference]
             safe={'version':db.get('version','operator-panel'),'entries':[{k:e[k] for k in ('id','label','assembly','role') if k in e} for e in db['entries']],
                 'host_indexes':{options.reference:{'index':mounts.path(h['index'],prefix=True),'contigs':mounts.path(h['contigs']),'excluded_candidates':h.get('excluded_candidates',[])}}}
-            (jobdir/'spike-panel.json').write_text(json.dumps(safe,indent=2)+'\n');spike['database_manifest']='/job/spike-panel.json'
+            panel_name = f'spike-panel-{namespace}.json' if namespace else 'spike-panel.json'
+            (jobdir/panel_name).write_text(json.dumps(safe,indent=2)+'\n')
+            spike['database_manifest']='/job/' + panel_name
         else: spike['combined_bowtie2_index']=mounts.path(spec['combined_bowtie2_index'],prefix=True)
     sample={'fastq':['/job/input.fastq.gz'],'type':options.assay,'reference':options.reference,'index_pairs':[p.model_dump() for p in options.index_pairs]}
     sample['library_structure']=options.library_structure.model_dump()
@@ -182,11 +202,11 @@ def job_config(options,catalog,jobdir,cores):
          'spike_in':spike,'mycoplasma_screen':{'enabled':options.mycoplasma,'minimum_screened_reads':options.screen_minimum_reads,
           'target_contig_regex':catalog.get('mycoplasma_regex','mycoplasma_target|mycoplasmopsis|mycoplasmoides|metamycoplasma|mesomycoplasma|acholeplasma|spiroplasma|ureaplasma|mollicutes')}}
     panel = species.get('indexes', {})
-    if panel:
+    if panel and not namespace:
         panel = {**panel, **{key: item['bowtie2_index'] for key, item in catalog['references'].items()
                             if bt2_ready(item.get('bowtie2_index'))}}
         cfg['species_composition'] = {'indexes': {key: mounts.path(prefix, prefix=True)
                                                  for key, prefix in panel.items()}}
     if 'random_match_rate' in species:
         cfg.setdefault('species_composition', {})['random_match_rate'] = species['random_match_rate']
-    return cfg,mounts
+    return cfg

@@ -372,7 +372,22 @@ class RnaBetaBrowserTests(unittest.TestCase):
                     self.assertTrue(restored['mycoplasma']); self.assertTrue(restored['spike_in'])
                     self.assertEqual(restored['qc_reference_ranges']['mitochondrial_fraction']['max'], .2)
                     ref_field = page.get_by_label('Reference genomeRequired', exact=True)
+                    ref_field.select_option('mixed:auto')
+                    candidates = page.locator('.genome-choices input')
+                    candidates.first.check()
+                    self.assertTrue(page.evaluate("""() => {
+                        try { optionsFor(files[0]); } catch (e) { return e.message.includes('at least two'); }
+                        return false;
+                    }"""))
+                    candidates.nth(1).check()
+                    mixed = page.evaluate('optionsFor(files[0])')
+                    self.assertEqual(mixed['mixed_references'], ['synthetic', 'dna_only'])
+                    self.assertEqual(mixed['mapper'], 'auto')
+                    self.assertTrue(assay_field.locator('option[value="rnaseq"]').is_disabled())
+                    self.assertTrue(assay_field.locator('option[value="scrna"]').is_disabled())
+                    self.assertTrue(page.get_by_label('Include custom BED regions').is_disabled())
                     ref_field.select_option('dna_only')
+                    self.assertNotIn('mixed_references', page.evaluate('optionsFor(files[0])'))
                     self.assertTrue(page.get_by_label('Include custom BED regions').is_enabled())
                     self.assertTrue(page.get_by_label('Library assayRequired', exact=True).locator('option[value="rnaseq"]').is_disabled())
                     self.assertTrue(assay_field.locator('option[value="scrna"]').is_disabled())

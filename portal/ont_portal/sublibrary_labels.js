@@ -42,6 +42,6 @@
   for (const el of document.querySelectorAll(labelElements.join(', '))) {
     const text = Array.from(el.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
     const name = el.closest('.sc-report') ? (el.dataset.scopeLabel || text.replace(/^Physical library · /, '')) : text;
-    addLabel(el, el.dataset.libraryId || scopes.get(name));
+    addLabel(el, el.dataset.libraryId || scopes.get(name) || scopes.get(name.split(' · ')[0]));
   }
 })();

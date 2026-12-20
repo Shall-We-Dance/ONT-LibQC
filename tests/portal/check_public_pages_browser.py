@@ -152,8 +152,13 @@ with tempfile.TemporaryDirectory() as directory:
                         assert examples.evaluate("files[0].ref.value === 'dm6' && files[0].assay.value === 'microc'")
                         assert not examples.locator('#consent').is_checked() and not examples.locator('#data-policy').is_checked()
                         assert page.url==origin+'/' and page.evaluate("files.length === 1 && files[0].sample.value === 'HL120'")
-                        assert page.locator('.info-panel a').count()==1
-                        page.locator('.info-panel a').click();page.wait_for_url(origin+'/example/index.html')
+                        assert page.locator('.info-panel h2').inner_text() == 'Get started'
+                        links = page.locator('.start-links a')
+                        assert links.locator('strong').all_text_contents() == [
+                            'Examples', 'What can I check with ONT-LibQC?', 'How to prepare input files', 'Common Q&A']
+                        assert links.evaluate_all("links => links.map(a => a.getAttribute('href'))") == [
+                            '/example/index.html', '/help#uses', '/help#input', '/help#troubleshooting']
+                        links.first.click();page.wait_for_url(origin+'/example/index.html')
                         assert len(context.pages)==1
                         page.goto(origin+'/?example=HL240')
                         wait_js(page, "files.length === 1 && !loadingExample")
@@ -200,12 +205,20 @@ with tempfile.TemporaryDirectory() as directory:
                                 # Active navigation color transitions after the route is initialized.
                                 expect(selected).to_have_css('color', accent_rgb, timeout=3000)
                                 assert selected.evaluate('(link) => getComputedStyle(link).fontWeight')=='600'
+                            if route=='/':
+                                page.locator('.info-panel').first.screenshot(path=str(OUTPUT/f'get-started-{engine}-{width}.png'))
                             if route=='/help':
+                                for section in ['uses', 'input', 'troubleshooting']:
+                                    assert page.locator(f'#{section} h2').is_visible()
                                 cards = page.locator('#uses article')
                                 assert page.locator('#uses .help-group').all_text_contents() == [
                                     'General library QC', 'Assay-specific QC']
                                 assert page.locator('#uses .help-uses').evaluate_all(
                                     "groups => groups.map(group => group.querySelectorAll('article').length)") == [4, 4]
+                                assert cards.locator('h4').all_text_contents() == [
+                                    'Index pairs and pooling ratios', 'Species composition and contamination',
+                                    'Library size distribution', 'Library structure and adapter dimers',
+                                    'Chromatin enrichment', '3D genome digestion and ligation', 'RNA Beta', 'Single cell Beta']
                                 assert cards.evaluate_all("""items => items.every(item => {
                                     const svg = item.querySelector('svg[role="img"][aria-label]');
                                     if (!svg || !item.querySelector('h4') || !svg.clientWidth) return false;

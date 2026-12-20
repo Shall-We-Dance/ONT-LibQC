@@ -38,7 +38,7 @@ def access_services(s, store):
         with store.connect() as c:
             ahead=c.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running') AND created<?",(row['created'],)).fetchone()[0]
         return {k:row[k] for k in ('id','status','created','updated','filename','expected_bytes','received_bytes','error','progress','mail_status','expires','bed_ready')} | {
-            'sample':opts.get('sample','Expired task'),'assay':opts.get('assay'),'reference':opts.get('reference'),
+            'sample':opts.get('sample','Expired task'),'assay':opts.get('assay'),'reference':' + '.join(opts.get('mixed_references') or []) or opts.get('reference'),
             'queue_ahead':ahead if row['status']=='queued' else 0,'options':opts,
             # Manual deletion uses expires=0; cleanup preserves this marker and
             # natural expiry timestamps even after private task details are erased.

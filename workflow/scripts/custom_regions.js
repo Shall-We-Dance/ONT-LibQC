@@ -80,11 +80,30 @@ return {parseBed,compute,resolveParameters,checkedBedFile,bedDropIsDirectory};
 })();
 if(typeof module!=='undefined')module.exports=CustomRegions;
 if(typeof document!=='undefined')(() => {
-const payload=JSON.parse(document.getElementById('custom-payload').textContent),message=document.getElementById('custom-message'),output=document.getElementById('custom-output'),downloads=document.getElementById('custom-downloads');let urls=[];
+const data=JSON.parse(document.getElementById('custom-payload').textContent),message=document.getElementById('custom-message'),output=document.getElementById('custom-output'),downloads=document.getElementById('custom-downloads');let urls=[];
 const localResult=document.getElementById('custom-local'),currentSource=document.getElementById('custom-current-source');
 function clearResult(){output.replaceChildren();downloads.replaceChildren();urls.forEach(URL.revokeObjectURL);urls=[];if(localResult)localResult.hidden=true;if(currentSource)currentSource.textContent='';}
 const bedInput=document.getElementById('custom-bed'),bedName=document.getElementById('custom-bed-name'),runButton=document.getElementById('custom-run');
 let selectionVersion=0;
+const library=document.getElementById('custom-scope');
+function selectedPayload(){
+  if(!data.assemblies)return data;
+  const reference=data.scopes[library.value].reference;
+  return {...data,...data.assemblies[reference],reference};
+}
+if(data.assemblies){
+  const confirmation=document.getElementById('custom-assembly');
+  function changeLibrary(){
+    ++selectionVersion;
+    clearResult();
+    message.textContent='';
+    runButton.disabled=false;
+    confirmation.checked=false;
+    confirmation.nextElementSibling.textContent=' I confirm this BED uses '+selectedPayload().reference+' coordinates';
+  }
+  library.addEventListener('change',changeLibrary);
+  changeLibrary();
+}
 // Let Safari navigate folders normally; validate the selected file afterward.
 bedInput.removeAttribute('accept');
 function showBedName(){const name=bedInput.files[0]?.name||'No new BED selected';if(bedName)bedName.textContent=name;bedInput.closest('.custom-file-picker').title=name;}
@@ -108,6 +127,7 @@ bedInput.addEventListener('drop',event=>{
 });
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 runButton.addEventListener('click',async()=>{
+  const payload=selectedPayload();
   const version=++selectionVersion;runButton.disabled=true;
   clearResult();
   try {

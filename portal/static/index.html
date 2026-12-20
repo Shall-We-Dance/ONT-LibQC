@@ -22,7 +22,7 @@
 <meta name="twitter:description" content="Quality control for Chromatin and Micro-C libraries from ONT reads, with beta support for RNA-seq, CLIP-seq, small RNA-seq, scRNA-seq, scATAC-seq and spatial transcriptomics.">
 <meta name="twitter:image" content="https://ontlibqc.org/static/social-card.png">
 <meta name="twitter:image:alt" content="ONT-LibQC logo">
-<meta name="theme-color" content="#2b5689"><link rel="icon" href="/favicon.ico?v=5" sizes="any"><link rel="icon" href="/static/favicon-32.png?v=5" type="image/png" sizes="32x32"><link rel="icon" href="/static/mark.svg?v=5" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=5" sizes="180x180"><link rel="stylesheet" href="/static/style.css?v=64"><script src="/static/library-structure.js?v=9" defer></script><script src="/static/task-views.js?v=1" defer></script><script src="/static/server-status.js?v=1" defer></script><script src="/static/app.js?v=58" defer></script></head>
+<meta name="theme-color" content="#2b5689"><link rel="icon" href="/favicon.ico?v=5" sizes="any"><link rel="icon" href="/static/favicon-32.png?v=5" type="image/png" sizes="32x32"><link rel="icon" href="/static/mark.svg?v=5" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=5" sizes="180x180"><link rel="stylesheet" href="/static/style.css?v=70"><script src="/static/library-structure.js?v=11" defer></script><script src="/static/task-views.js?v=3" defer></script><script src="/static/server-status.js?v=1" defer></script><script src="/static/app.js?v=60" defer></script></head>
 <body>
 <header class="topbar portal-topbar">
 <a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a>
@@ -36,34 +36,56 @@
 <section id="page-loading" class="page-loading" role="status"><h1>Loading…</h1><p>Please wait while this page opens.</p></section>
 <noscript><p>Enable JavaScript to open your analysis or submit a file.</p></noscript>
 <section id="submission-view" hidden>
-<div class="page-heading"><h1>Library QC from ONT reads</h1><p>Upload FASTQ files and set up each library.</p></div>
+<div class="page-heading"><h1>Library QC from ONT reads</h1><p>Choose a reference genome and assay for each FASTQ file. You’ll get one report per file.</p></div>
 <div class="workspace"><form id="submission-form" class="main-column">
 <section class="panel upload-panel"><div class="section-heading"><span class="step">01</span><h2>Your ONT files</h2><span id="file-count" class="muted">0 files</span></div>
 <label class="dropzone" id="dropzone" tabindex="0"><input id="fastq-input" type="file" multiple class="visually-hidden"><span class="upload-icon" aria-hidden="true">↑</span><strong>Drop FASTQ files here</strong><span>or <span class="link-text">browse files</span></span><small id="upload-limit">FASTQ / FASTQ.gz · loading upload limits…</small></label>
-<p class="field-note"><span id="large-file-note">Run larger files locally.</span> <a id="pipeline-link" href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer">Download pipeline from GitHub ↗</a></p>
+<p class="field-note"><span id="large-file-note">Check the upload limits above.</span> <a id="pipeline-link" href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer">Run larger files locally ↗</a></p>
 <p id="example-status" class="field-note example-status" role="status" aria-live="polite"></p>
 <div id="upload-error" class="error upload-errors" role="alert" hidden></div>
 <div id="file-list" class="file-list"></div>
 </section>
-<section class="panel"><div class="section-heading"><span class="step">02</span><h2>Contact & delivery</h2></div><label for="email">Email address (optional)</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@institute.edu" aria-describedby="email-note"><p id="email-note" class="field-note">Receive one summary when all files finish, or leave blank and use your private task links.</p>
+<section class="panel"><div class="section-heading"><span class="step">02</span><h2>Contact & delivery</h2></div><label for="email">Email address (optional)</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@institute.edu" aria-describedby="email-note"><p id="email-note" class="field-note">Get one email with links to your results when all analyses finish.</p>
 <div id="code-field" hidden><label for="submission-code">Submission code</label><input id="submission-code" type="password" autocomplete="off" maxlength="128"><p class="field-note">Use the code provided by the service operator.</p></div>
 <div class="honeypot" aria-hidden="true"><label>Website<input id="website" tabindex="-1" autocomplete="off"></label></div>
 <div class="submission-consents">
-<label class="check"><input id="consent" type="checkbox" required><span>I have permission to upload and process these sequencing files. I understand the data retention policy below.</span></label>
+<label class="check"><input id="consent" type="checkbox" required><span>I have permission to upload and process these files and understand how long reports are kept.</span></label>
 <label class="check"><input id="data-policy" type="checkbox" required autocomplete="off"><span>I confirm that these files contain no human patient data (including de-identified patient data) or other sensitive personal data.</span></label>
 </div>
 <div class="submit-row"><button type="submit" class="primary" id="submit-button">Start analysis <span aria-hidden="true">→</span></button><span id="submit-note" class="muted">Select a file to begin</span></div>
 <div id="form-error" role="alert" class="error" hidden></div>
 </section>
 </form>
-<aside class="side-column"><section class="info-panel"><h2>Inside your report</h2><ul class="deliverables"><li><span>01</span><div><strong>Library structure</strong><p>Adapter completeness, insert sizes and i5/i7 pairs.</p></div></li><li><span>02</span><div><strong>Assay-specific QC</strong><p>Chromatin coverage; Micro-C contacts and ligation; RNA-seq, CLIP-seq and single-cell RNA-seq QC (Beta).</p></div></li><li><span>03</span><div><strong>Portable results</strong><p>Interactive reports, figures and tables in one download.</p></div></li></ul><a class="text-link" href="/example/index.html">Example reports</a></section>
+<aside class="side-column"><section class="info-panel"><h2>Get started</h2>
+<ul class="start-links">
+<li><a href="/example/index.html">
+  <span aria-hidden="true">01</span>
+  <strong>Examples</strong>
+  <small>Chromatin and Micro-C reports.</small>
+</a></li>
+<li><a href="/help#uses">
+  <span aria-hidden="true">02</span>
+  <strong>What can I check with ONT-LibQC?</strong>
+  <small>Eight illustrated QC checks.</small>
+</a></li>
+<li><a href="/help#input">
+  <span aria-hidden="true">03</span>
+  <strong>How to prepare input files</strong>
+  <small>Accepted FASTQ formats.</small>
+</a></li>
+<li><a href="/help#troubleshooting">
+  <span aria-hidden="true">04</span>
+  <strong>Common Q&amp;A</strong>
+  <small>Uploads, queues and results.</small>
+</a></li>
+</ul></section>
 <section class="preprint-panel" aria-labelledby="preprint-title">
 <p class="preprint-label">bioRxiv preprint</p>
 <h2 id="preprint-title">ONT-LibQC: rapid quality control of chromatin assay libraries using shallow nanopore sequencing</h2>
 <p class="preprint-authors">Hongjiang Liu &amp; Jongmin J. Kim</p>
 <div class="preprint-links"><a class="preprint-read" href="https://doi.org/10.64898/2026.10.19.760194" target="_blank" rel="noopener noreferrer" aria-label="Read the preprint on bioRxiv (opens in a new tab)">Read on bioRxiv <span aria-hidden="true">↗</span></a><a class="preprint-cite" href="/help#cite">Citation</a></div>
 </section>
-<section class="privacy-panel"><h3>Access & retention</h3><p>Reports require your private task link. Uploaded reads and calculation files are removed after processing. Reports are kept for <strong id="retention">180 days</strong>, then deleted automatically.</p><p id="privacy-delivery-note" class="field-note">Save your private task links before leaving.</p></section></aside></div>
+<section class="privacy-panel"><h3>Access & retention</h3><p>Your report is available for <strong id="retention">180 days</strong>. We delete uploaded reads and working files after analysis.</p><p id="privacy-delivery-note" class="field-note">Save your private link to check progress and download results.</p></section></aside></div>
 </section>
 <section id="tasks-view" hidden>
 <div class="tasks-heading">

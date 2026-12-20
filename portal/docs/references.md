@@ -12,7 +12,7 @@ Adopt an existing workflow configuration without copying or rebuilding its refer
   --output /srv/ont-qc/references/common/catalog.admin.json
 ```
 
-This reads reference settings only. It does not copy samples, raw reads, tools or reports from the source configuration. It checks that the FASTA, annotation, chromosome sizes, and complete Bowtie2 and BWA-MEM2 index sets are present. Optional Mycoplasma and spike-in panels are exposed only when their indexes are ready. Symlinked reference FASTA files retain the correct BWA index prefix.
+`adopt` reads only the reference settings of that configuration; its samples, raw reads, tools and reports are ignored. It checks that the FASTA, annotation, chromosome sizes and the complete Bowtie2 and BWA-MEM2 index sets exist. Optional Mycoplasma and spike-in panels are offered only when their indexes are ready. If a reference FASTA is a symlink, the BWA index prefix is still resolved correctly.
 
 ## Build new references
 
@@ -23,7 +23,7 @@ From the repository root:
   --output /srv/ont-qc/references/common --threads 2
 ```
 
-The operator script downloads the reference FASTA and matching GTF over HTTPS. Docker containers build chromosome sizes and Bowtie2, BWA-MEM2 and Minimap2 indexes with networking disabled. Prepared files live in the output directory outside the Docker images, so they persist across container upgrades and can be mounted read-only by analysis jobs. Starting the portal itself does not download references; initialize it with the generated `catalog.admin.json` after preparation completes.
+The script downloads each reference FASTA and its matching GTF over HTTPS. Chromosome sizes and the Bowtie2, BWA-MEM2 and Minimap2 indexes are then built in Docker containers without network access. The results are written to the output directory, outside the Docker images, so they survive image upgrades and can be mounted read-only by analysis jobs. The portal does not download references when it starts. When the build has finished, initialize the portal with the generated `catalog.admin.json`.
 
 The [default source list](../deploy/references.common.yaml) pins an annotated RefSeq assembly for each species:
 
@@ -40,21 +40,21 @@ The [default source list](../deploy/references.common.yaml) pins an annotated Re
 | Arabidopsis | TAIR10.1 | [GCF_000001735.4](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001735.4/) |
 | Rice | AGIS1.0 | [GCF_034140825.1](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_034140825.1/) |
 
-Use the assembly and annotation versions pinned in the manifest. A replacement assembly needs matching annotation to support the full report. Update these sources deliberately; historical alternatives such as hg19 and mm10 are not in the default list.
+Use the assembly and annotation versions pinned in the source list. If you replace an assembly, use the annotation made for it, or parts of the report will be missing. Change the pinned sources only when you mean to. Older assemblies such as hg19 and mm10 are not in the default list.
 
-Use `--only hg38 dm6` to prepare a subset, or `--sources /path/to/sources.yaml` with [the custom template](../deploy/references.example.yaml). FASTA and GTF chromosome names from the common list are normalized together using NCBI assembly reports; generated `chrom.sizes` and the catalog show the names accepted by BED uploads.
+Use `--only hg38 dm6` to prepare a subset, or `--sources /path/to/sources.yaml` with [the custom template](../deploy/references.example.yaml). For references from the common list, chromosome names in the FASTA and GTF are converted together using NCBI assembly reports. The generated `chrom.sizes` and the catalog show the names that BED uploads must use.
 
 ## Memory and interrupted builds
 
-Reference preparation is sequential, starting with smaller genomes. It defaults to 2 CPUs, with a memory cap estimated separately for each tool and genome. Bowtie2 uses larger blocks to reduce repeated genome scans while retaining that memory cap. `--memory 96g` is the maximum permitted build allocation, not the allocation for every reference. BWA-MEM2 indexing needs approximately 28 bytes per genome base plus overhead, so a new human-sized reference requires roughly 80–90 GiB during this one-time step. The script checks available memory with 16 GiB reserved by default and fails before launching an undersized build. The portal's analysis limits remain controlled separately by `limits.yaml`.
+References are built one at a time, smallest genome first. The default is 2 CPUs, with a memory limit estimated for each tool and genome. Bowtie2 is given larger blocks so that it scans the genome fewer times, within the same memory limit. `--memory 96g` is the most a build may use, not what every reference gets. BWA-MEM2 indexing needs about 28 bytes per genome base plus overhead, so a new human-sized reference takes roughly 80–90 GiB during this one-time step. The script checks free memory first, keeping 16 GiB in reserve by default, and stops before starting a build that would not fit. The memory limits for analyses are separate and are set in `limits.yaml`.
 
-Completed references are reused. Interrupted builds keep `.building-<reference>` and `build.log`; rerun the same command to resume completed download/index steps. Changed source settings require a new output directory. Each completed reference is recorded in the generated catalog; unfinished references are never marked ready. Do not replace indexes used by active analysis jobs.
+Finished references are reused. An interrupted build leaves `.building-<reference>` and `build.log` behind; run the same command again and it skips the download and index steps that are already done. If you change the source settings, use a new output directory. A reference appears in the generated catalog only when it is complete. Do not replace an index while analysis jobs are using it.
 
-To reuse your own already prepared, assembly-compatible references, add `--reuse-catalog /path/to/catalog.admin.json`. Their original annotation and screening settings are retained. Source URLs, file paths and preparation commands are controlled exclusively by the operator. Uploaded files cannot request downloads or builds.
+To reuse references you have already prepared for the same assemblies, add `--reuse-catalog /path/to/catalog.admin.json`; their annotation and screening settings are kept. Only the operator decides source URLs, file paths and build commands. Nothing a user uploads can trigger a download or a build.
 
 ## Minimap2 indexes
 
-Minimap2 indexes use the workflow's existing short-unit settings (`-k 9 -w 5`) and contain the full reference in one index. Online jobs load this prepared index instead of rebuilding it for every submission. Its header is checked for compatible parameters; runtime memory is based on index size plus reserved overhead and remains subject to the 20 GiB online cap. Index preparation and online resource caps are independent. See the [Minimap2 indexing options](https://lh3.github.io/minimap2/minimap2.html) for how saved indexes retain their settings.
+Minimap2 indexes are built with the workflow's settings for short units (`-k 9 -w 5`) and hold the whole reference in one index. Online jobs load the prepared index instead of building one for every submission, after checking its header for compatible parameters. Memory for a job is the index size plus a reserved overhead, up to the 20 GiB online limit. That limit is separate from the memory used to build the index. The [Minimap2 indexing options](https://lh3.github.io/minimap2/minimap2.html) explain how a saved index keeps its settings.
 
 The default `build` command prepares all three aligners. To add Minimap2 indexes to an existing administrator catalog:
 
@@ -64,21 +64,22 @@ The default `build` command prepares all three aligners. To add Minimap2 indexes
   --output /srv/ont-qc/references/minimap2 --threads 2
 ```
 
-Use the generated `catalog.admin.json` when initializing or updating the portal. An adopted reference without a matching Minimap2 index still supports its prepared Bowtie2 and BWA-MEM2 modes. The optional `minimap2_index` field in a workflow configuration points to the saved `.mmi` file; standalone CLI runs retain the FASTA fallback when it is omitted.
+Use the generated `catalog.admin.json` when initializing or updating the portal. An adopted reference without a Minimap2 index still works with Bowtie2 and BWA-MEM2. In a workflow configuration, the optional `minimap2_index` field points to the saved `.mmi` file; without it, a standalone run falls back to the FASTA.
 
 ## Optional screening panels
 
-Host-competitive Mycoplasma and spike-in panels remain operator-configured in the custom source template. A newly prepared genome has these options disabled until a matching panel is provided; the script does not substitute another species' screen.
+Mycoplasma and spike-in panels, which compete against the host genome, are configured by the operator in the custom source template. A newly prepared genome has both screens off until you provide a panel for it. A panel made for another species is never used in its place.
 
 ## TE annotation and genomic-region enrichment
 
-Set the optional operator field `te_bed` to an assembly-matched, TE-only BED (plain or gzip), and `te_source` to its public annotation URL. It is mounted read-only into analysis jobs. Missing TE annotation is reported as unavailable, not zero.
+To add TE enrichment, set the operator field `te_bed` to a BED of transposable elements only, for the same assembly (plain or gzip), and `te_source` to the public URL of the annotation it came from. The BED is mounted read-only into analysis jobs. Without it, reports show TE enrichment as unavailable, not as zero.
 
 `portal/scripts/prepare_te_annotation.py` converts downloaded UCSC `rmsk` tables or RepeatMasker `.out` files. Supply `--source`, `--format rmsk` or `--format out`, `--sizes`, `--source-sizes`, `--output`, `--assembly` and `--source-url`; GenArk chromosome names may also need `--aliases`. `--primary` supplies the required chromosome list. Chromosome lengths must match the reference. The converter merges TE intervals and includes DNA, LINE, SINE, LTR, RC, Retroposon, PLE and Helitron classes; it excludes simple repeats, satellites, low complexity, RNA and unclassified repeats. A sidecar records source and BED checksums, assembly, included classes and coverage. Sources include [UCSC RepeatMasker tables](https://genome.ucsc.edu/cgi-bin/hgTrackUi?db=hg38&g=rmsk) and the matching accession's [GenArk assembly files](https://hgdownload.soe.ucsc.edu/hubs/).
 
-The three genomic regions retain their existing overlap rule: promoter first, then gene body, then distal. TE overlap is independent, so those reads can also belong to any of the three regions. Each eligible alignment is counted once per category, even when it intersects multiple TE copies.
+The three genomic regions are assigned as before: promoter first, then gene body, then distal. TE overlap is counted on its own, so an alignment on a TE also belongs to one of the three regions. Each eligible alignment counts once per category, even if it overlaps several TE copies.
 
-The displayed background is the exact expected overlap fraction for uniformly placed intervals with the observed chromosome and alignment-span distribution. All valid starts on each chromosome are considered analytically, including chromosome boundaries; no random simulation is used. Enrichment is sample fraction divided by that background. The SVG metadata also retains unweighted genome base coverage fractions. A zero or unavailable denominator yields an unavailable enrichment value. These ratios describe the MAPQ-filtered alignments; they are not IP/input enrichment or significance estimates and do not correct for repeat mappability.
+The background shown is the overlap fraction expected if alignments with the observed lengths were placed uniformly on the chromosomes they came from. It is calculated exactly, over every valid start position including chromosome ends, with no random simulation. Enrichment is the sample fraction divided by this background. The SVG metadata also records the plain fraction of genome bases that each category covers. If the background is zero or unavailable, no enrichment is given. Read these ratios as a description of the MAPQ-filtered alignments. They are not enrichment over an input control, they come with no significance test, and they are not corrected for how mappable repeats are.
+
 ## Shallow single-cell RNA references
 
 Prepare the barcode files once on the operator host and verify them against an existing STAR catalog. The example uses an output directory separate from the original catalog.
@@ -91,6 +92,6 @@ python portal/scripts/prepare_references.py enable-scrna \
   --output /srv/ont-qc/references/scrna-catalog
 ```
 
-The first command downloads four 10x on-lists, an MGI C4 barcode definition and the Parse on-list. It verifies each file's pinned SHA-256. The second command writes the absolute `scrna_barcodes` directory to `catalog.admin.json` and only availability flags to the existing public reference descriptions in `catalog.public.json`. Use these catalogs in the worker and frontend deployment. A reference offers shallow single-cell RNA when STARlong is enabled, the STAR manifest identifies that catalog reference, and the annotation's SHA-256 matches the index. The submitted job reads the verified files offline.
+The first command downloads four 10x on-lists, an MGI C4 barcode definition and the Parse on-list, and checks each file against its pinned SHA-256. The second command writes the absolute path of the `scrna_barcodes` directory to `catalog.admin.json`. In `catalog.public.json` it only adds availability flags to the existing reference descriptions. Use these two catalogs for the worker and the frontend. A reference offers shallow single-cell RNA when STARlong is enabled, the STAR manifest names that catalog reference, and the annotation's SHA-256 matches the index. Jobs read the verified barcode files locally, without network access.
 
 Each reference can also name an assembly-matched `rna_family_gtf`, a UCSC `repeatmasker` table and an `rna_source_panel` directory containing `panel.fa` and `panel.json`. By default the workflow uses the host GTF and the bundled rRNA panel. To add a competitive species screen, configure the existing top-level `species_composition.indexes` map of Bowtie 2 prefixes. The screen requires the expected host and at least one competitor with complete indexes. `species_composition.assembly_aliases` can map a host catalog ID to the corresponding species-panel ID. Reports distinguish the host reference used for RNA alignment from the expected species-panel reference.

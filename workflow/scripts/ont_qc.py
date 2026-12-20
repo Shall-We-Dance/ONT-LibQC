@@ -141,6 +141,7 @@ def parser():
                    help="Maximum total i5+i7 edit distance for ONT index-variant rescue")
     x.add_argument("--index-variant-dominance-ratio", type=float, default=5.0,
                    help="Minimum support ratio of a dominant pair over a rescued variant")
+    x.add_argument("--routed-units")
     x.add_argument("--expected-index-pairs", default="")
     x.add_argument("--library-structure", default="{}", help="JSON library layout with fixed-length UMI positions")
     x.set_defaults(func=cmd_prepare)

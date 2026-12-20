@@ -55,7 +55,7 @@ jobs:
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - name: Desktop and mobile portal interactions
         run: python tests/browser.py ${{ matrix.browser }}
-      - name: RNA and CLIP portal controls
+      - name: RNA and single-cell portal controls
         run: python -m unittest test_rna_beta.RnaBetaBrowserTests -v
         env:
           PYTHONPATH: portal:tests/portal

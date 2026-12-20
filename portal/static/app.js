@@ -39,14 +39,14 @@ function showError(message, target = 'form-error') { $(target).textContent = mes
 async function checkedBedFile(input, maxBytes = 10 * 1024 ** 2) {
   const file = input.files?.[0];
   if ([...(input.webkitEntries || [])].some(entry => entry.isDirectory) || ['inode/directory', 'application/x-directory'].includes(file?.type)) {
-    throw Error('Choose a BED file inside the folder, not the folder itself.');
+    throw Error('Open the folder and select the BED file inside.');
   }
   if (!file) throw Error('Choose a BED file first.');
   if (file.size > maxBytes) throw Error('Use a BED file of at most ' + maxBytes / 1024 ** 2 + ' MiB.');
   // Dialog selections often have no filesystem entry. A read probe rejects
   // directory-like or unreadable selections before parsing or upload.
   try { await file.slice(0, 1).arrayBuffer(); }
-  catch { throw Error('Cannot read this selection. Open the folder and choose a readable BED file inside it.'); }
+  catch { throw Error('Open the folder and select a readable BED file.'); }
   if (!file.size) throw Error('The BED file is empty. Choose a file containing regions.');
   return file;
 }
@@ -88,8 +88,26 @@ function screenCheck(label) {
   field.input.addEventListener('change', () => { field.preferences[field.assayGroup] = field.input.checked; });
   return field;
 }
+const MIXED = 'mixed:auto';
+function selectedGenomes(entry) {
+  return entry.candidates.filter(c => c.input.checked).map(c => c.ref);
+}
+function currentReference(entry) {
+  if (entry.ref.value !== MIXED) return catalog.references.find(r => r.id === entry.ref.value);
+  const refs = selectedGenomes(entry);
+  return {
+    primary_chromosomes: [], mappers: [],
+    assays: assayChoices().map(([id]) => id).filter(id => id !== 'scrna' && refs.every(r => assayAvailable(r, id))),
+    mycoplasma: refs.length >= 2 && refs.every(r => r.mycoplasma),
+    spike_in: refs.length >= 2 && refs.every(r => r.spike_in)
+  };
+}
 function referenceChange(entry) {
-  const r = catalog.references.find(x => x.id === entry.ref.value) || { assembly: 'the selected reference', primary_chromosomes: [] };
+  const mixed = entry.ref.value === MIXED;
+  entry.mixedPanel.hidden = entry.mixedPanel.disabled = !mixed;
+  entry.chromosomes.disabled = mixed;
+  entry.mixedCount.textContent = selectedGenomes(entry).length + ' selected';
+  const r = currentReference(entry) || { assembly: 'the selected reference', primary_chromosomes: [] };
   entry.bedAssembly = r.assembly || r.id;
   entry.bedConfirmText.textContent = 'I confirm this BED uses ' + entry.bedAssembly + ' coordinates';
   entry.bedHint.textContent = 'Choose a BED file for ' + entry.bedAssembly + '. Up to 4 MiB. The metaplot will be included in your report.';
@@ -101,8 +119,9 @@ function referenceChange(entry) {
   updateAssay(entry);
 }
 function updateAssay(entry) {
+  const reference = currentReference(entry);
+  const mixed = entry.ref.value === MIXED;
   updateSmallRna(entry);
-  const reference = catalog.references.find(x => x.id === entry.ref.value);
   const r = reference || { mappers: [] };
   for (const [assay, shortLabel] of assayChoices()) {
     const option = entry.assay.querySelector(`option[value="${assay}"]`);
@@ -133,9 +152,9 @@ function updateAssay(entry) {
     : assay === 'rnaseq' ? 'Sequence motif analysis and small RNA screening default to Auto. Change either in Advanced settings.'
     : assay === 'microc' ? reference?.availability_note || '' : '';
   entry.availabilityNote.hidden = !entry.availabilityNote.textContent;
-  entry.mapper.disabled = !assay || !entry.ref.value;
+  entry.mapper.disabled = mixed || !assay || !entry.ref.value;
   const defaultMapper = rna ? 'STARlong' : assay === 'microc' ? (r.microc_mapper || 'bwa-mem2').toUpperCase() : 'Bowtie2';
-  entry.mapper.replaceChildren(node('option', { value: 'auto' }, !assay ? 'Choose a library assay first' : `Default · ${defaultMapper}`),
+  entry.mapper.replaceChildren(node('option', { value: 'auto' }, mixed ? 'Default for each genome' : !assay ? 'Choose a library assay first' : `Default · ${defaultMapper}`),
     ...r.mappers.filter(x => rna ? x === 'starlong' : x !== 'starlong' && (assay !== 'microc' || x !== 'bowtie2')).map(x => node('option', { value: x }, x === 'starlong' ? 'STARlong' : x)));
   for (const [field, ready] of [[entry.myco, r.mycoplasma], [entry.spike, r.spike_in]]) {
     field.assayGroup = rna ? 'rna' : 'dna';
@@ -154,8 +173,8 @@ function updateAssay(entry) {
     title.hidden = grid.hidden = rna && ['Chromatin', 'Micro-C'].includes(group);
     for (const input of grid.querySelectorAll('input')) input.disabled = grid.hidden;
   }
-  entry.bedCheck.input.disabled = assay !== 'chromatin';
-  if (assay !== 'chromatin') entry.bedCheck.input.checked = false;
+  entry.bedCheck.input.disabled = mixed || assay !== 'chromatin';
+  if (entry.bedCheck.input.disabled) entry.bedCheck.input.checked = false;
   updateCustomRegions(entry);
 }
 function updateCustomRegions(entry) {
@@ -170,7 +189,7 @@ function customField(title, input) {
 }
 function filenameProblem(name) {
   const suffix = ['.fastq.gz', '.fq.gz', '.fastq', '.fq'].find(ext => name.toLowerCase().endsWith(ext));
-  if (!suffix) return '“' + name + '” was not added. Choose a .fastq, .fq, .fastq.gz or .fq.gz file. POD5 and FAST5 files must be basecalled first; changing their extension does not convert them to FASTQ.';
+  if (!suffix) return '“' + name + '” was not added. Choose a .fastq, .fq, .fastq.gz or .fq.gz file. For POD5 or FAST5, basecall the reads and export a FASTQ file.';
   const problems = [];
   if (name.length > 180) problems.push('the filename exceeds 180 characters');
   if (!/^[A-Za-z0-9]/.test(name)) problems.push('the filename must start with an English letter or number');
@@ -201,7 +220,18 @@ function addFiles(incoming) {
     entry.sample = node('input', { class: 'sample-name', value: file.name.replace(/\.(fastq|fq)(\.gz)?$/i, '').replace(/[^A-Za-z0-9_-]/g, '_').replace(/^[^A-Za-z]/, 'S_').slice(0, 48), required: true, pattern: '[A-Za-z][A-Za-z0-9_-]{0,47}', maxlength: '48' });
     entry.assay = select([['', 'Choose library assay…'], ...assayChoices()], '');
     const available = catalog.references.filter(r => r.ready || r.rna_ready || r.scrna_ready);
-    entry.ref = select([['', 'Choose reference genome…'], ...available.map(r => [r.id, r.label])], '');
+    entry.candidates = available.filter(r => r.mappers?.includes('bowtie2')).map(ref => ({ref, ...check(ref.label)}));
+    const mixedChoice = entry.candidates.length >= 2 ? [[MIXED, 'Mixed genomes']] : [];
+    entry.ref = select([['', 'Choose reference genome…'], ...mixedChoice, ...available.map(r => [r.id, r.label])], '');
+    entry.mixedCount = node('span', {class: 'field-note', role: 'status'});
+    entry.mixedPanel = node('fieldset', {class: 'full mixed-genomes', hidden: true},
+      node('legend', {}, 'Candidate genomes', entry.mixedCount),
+      node('p', {class: 'field-note'}, 'Choose 2–8 genomes. We compare each sublibrary against your choices and use the best match for analysis.'),
+      node('div', {class: 'genome-choices'}, ...entry.candidates.map(c => c.wrapper)));
+    for (const c of entry.candidates) c.input.addEventListener('change', () => {
+      if (selectedGenomes(entry).length > 8) c.input.checked = false;
+      entry.ref.dispatchEvent(new Event('change'));
+    });
     entry.mapper = select([['auto', 'Default · Bowtie2']], 'auto');
     entry.myco = screenCheck('Mycoplasma screen');
     entry.spike = screenCheck('Spike-in / foreign-sequence screen');
@@ -243,13 +273,13 @@ function addFiles(incoming) {
       if (!bedDropIsDirectory(event)) return;
       event.preventDefault(); entry.bedVersion = (entry.bedVersion || 0) + 1; entry.bed.value = ''; entry.bedChecking = false;
       entry.bedName.textContent = 'No BED selected'; bedPicker.title = ''; entry.bedConfirm.checked = false;
-      entry.bedError.textContent = 'Choose a BED file inside the folder, not the folder itself.'; entry.bedError.hidden = false; updateCount();
+      entry.bedError.textContent = 'Open the folder and select the BED file inside.'; entry.bedError.hidden = false; updateCount();
     });
     entry.bedCheck.input.addEventListener('change', () => { updateCustomRegions(entry); updateCount(); });
     entry.pairs = node('textarea', { rows: '3', placeholder: 'libA ACGTACGT TGCATGCA\nlibB GATCTAGC CTAGATCG' });
     entry.chromosomes = node('input', { placeholder: '' });
     const advanced = node('details', {}, node('summary', {}, 'Advanced settings'));
-    const info = node('p', { class: 'field-note' }, 'Defaults match the ONT-native pipeline. Leave fields unchanged to use the standard settings. Rates are fractions: 0.8 means 80%.');
+    const info = node('p', { class: 'field-note' }, 'Enter rates as fractions. For example, enter 0.8 for 80%.');
     advanced.append(info, node('div', { class: 'fields' }, control('Alignment method', entry.mapper), control('Primary chromosomes (optional override)', entry.chromosomes)),
       node('p', { class: 'advanced-group' }, 'Expected physical index pairs'), entry.pairs,
       node('p', { class: 'field-note' }, 'Enter one pair per line (name i5 i7), or leave blank for automatic detection.'));
@@ -298,7 +328,7 @@ function addFiles(incoming) {
       entry.screen[key] = input; screenGrid.append(control(label, input));
     }
     advanced.append(node('p', { class: 'advanced-group' }, 'Screening evidence'), screenGrid);
-    const ranges = node('details', {}, node('summary', {}, 'Report reference cutoffs'), node('p', { class: 'field-note' }, 'Edit local screening cutoffs. Check “Descriptive only” to remove the cutoff for a metric. These are not universal biological pass/fail criteria.'));
+    const ranges = node('details', {}, node('summary', {}, 'Report reference cutoffs'), node('p', { class: 'field-note' }, 'Set the thresholds for colored QC flags. Choose “Descriptive only” to show a value without a flag.'));
     entry.ranges = {};
     for (const [key, defaults] of Object.entries(catalog.ranges)) {
       const disable = check('Descriptive only'); disable.input.checked = defaults === null;
@@ -322,7 +352,7 @@ function addFiles(incoming) {
     const screens = node('div', { class: 'check-list' }, entry.myco.wrapper, entry.spike.wrapper, entry.declared.wrapper, entry.bedCheck.wrapper);
     entry.librarySettings = node('fieldset', { class: 'library-settings', 'aria-label': 'Library settings' }, entry.structure.root, screens, entry.bedBox, advanced, ranges);
     entry.card = node('article', { class: 'file-card' }, header, node('div', { class: 'file-body' },
-      node('div', { class: 'fields' }, control('Sample name', entry.sample), requiredChoice('Reference genome', entry.ref), node('div', { class: 'full' }, requiredChoice('Library assay', entry.assay))),
+      node('div', { class: 'fields' }, control('Sample name', entry.sample), requiredChoice('Reference genome', entry.ref), entry.mixedPanel, node('div', { class: 'full' }, requiredChoice('Library assay', entry.assay))),
       entry.availabilityNote, entry.applyRow, entry.librarySettings));
     entry.ref.addEventListener('change', () => referenceChange(entry)); entry.assay.addEventListener('change', () => updateAssay(entry));
     for (const input of [entry.ref, entry.assay]) input.addEventListener('change', () => {
@@ -340,7 +370,7 @@ function updateApplyControls() {
     entry.applyRow.hidden = files.length < 2;
     entry.structure.applyButton.hidden = files.length < 2;
     entry.structure.applyButton.disabled = submitting;
-    entry.applyButton.disabled = submitting || !entry.ref.value || !entry.assay.value;
+    entry.applyButton.disabled = submitting || !entry.ref.value || !entry.assay.value || (entry.ref.value === MIXED && selectedGenomes(entry).length < 2);
     entry.applyNote.textContent = !entry.ref.value || !entry.assay.value
       ? 'Choose both fields to apply to all libraries.'
       : entry.applyFeedback || 'Apply this reference and assay to all libraries.';
@@ -356,7 +386,11 @@ function applyToAll(source) {
   for (const entry of files) {
     entry.applyFeedback = '';
     if (entry === source) continue;
-    if (entry.ref.value !== source.ref.value) {
+    if (entry.ref.value !== source.ref.value || source.ref.value === MIXED) {
+      if (source.ref.value === MIXED) {
+        const refs = selectedGenomes(source);
+        for (const c of entry.candidates) c.input.checked = refs.includes(c.ref);
+      }
       entry.ref.value = source.ref.value;
       entry.ref.dispatchEvent(new Event('change'));
     }
@@ -378,10 +412,12 @@ function updateCount() {
 function updateSmallRna(entry) {
   const off = entry.smallMode.value === 'off';
   entry.smallMapper.disabled = off;
-  entry.shortSizes.hidden = off;
+  entry.shortSizes.hidden = entry.ref.value === MIXED || off;
 }
 
 function optionsFor(e) {
+  const genomes = e.ref.value === MIXED ? selectedGenomes(e).map(r => r.id) : null;
+  if (genomes && genomes.length < 2) throw new Error('Select at least two genomes for ' + e.file.name + '.');
   if (!e.ref.value || !e.assay.value) throw new Error('Choose a reference genome and library assay for ' + e.file.name + '.');
   if (e.assay.value === 'scrna') return {sample: e.sample.value, assay: 'scrna', reference: e.ref.value};
   const pairs = e.pairs.value.trim() ? e.pairs.value.trim().split(/\n+/).map(line => {
@@ -394,7 +430,7 @@ function optionsFor(e) {
   const rnaOptions = e.assay.value === 'rnaseq'
     ? {motif_analysis: e.motifMode.value, small_rna: e.smallMode.value} : {};
   if (rnaOptions.small_rna && rnaOptions.small_rna !== 'off' && e.smallMapper.value !== 'bowtie2') rnaOptions.small_rna_mapper = e.smallMapper.value;
-  if (rnaOptions.small_rna && rnaOptions.small_rna !== 'off') {
+  if (!genomes && rnaOptions.small_rna && rnaOptions.small_rna !== 'off') {
     const used = new Set();
     for (const [key, input] of [['pirna_lengths', e.piSize], ['sirna_lengths', e.siSize]]) {
       const value = input.value.trim().replace(/[–—]/g, '-').replace(/ *([,-]) */g, '$1');
@@ -416,7 +452,8 @@ function optionsFor(e) {
   }
   const qc_reference_ranges = {};
   for (const [key, r] of Object.entries(e.ranges)) qc_reference_ranges[key] = r.disable.checked ? null : Object.fromEntries(Object.entries(r.values).filter(([, i]) => i.value !== '').map(([k, i]) => [k, Number(i.value)]));
-  return { ...rnaOptions, sample: e.sample.value, assay: e.assay.value, reference: e.ref.value, mapper: e.mapper.value,
+  return { ...rnaOptions, sample: e.sample.value, assay: e.assay.value,
+    ...(genomes ? {reference: genomes[0], mixed_references: genomes} : {reference: e.ref.value}), mapper: e.mapper.value,
     spike_in: e.spike.input.checked, mycoplasma: e.myco.input.checked, declared_spike_in: e.declared.input.checked,
     custom_regions: e.bedCheck.input.checked, regions_label: e.bedLabel.value, index_pairs: pairs,
     library_structure: e.structure.value(),
@@ -471,7 +508,7 @@ async function followReportLink(event, task, field) {
     if (!fresh) task.job = await api('/api/jobs/' + task.id, 'GET', undefined, task.token);
     task.lastChecked = Date.now(); task.fetchError = null;
     const target = task.job[field];
-    if (!target) throw new Error('This report is no longer available. Check the task status below.');
+    if (!target) throw new Error('Check the task status below for report availability.');
     (popup || window).location.replace(target);
   } catch (error) {
     if (popup) popup.close();
@@ -639,12 +676,12 @@ async function init() {
       } else if (legacyBatch) {
         tasks = location.hash.slice(6).split(',').slice(0, 64).map(t => t.split(':')).filter(([id, token]) => /^[0-9a-f]{32}$/.test(id) && /^[0-9a-f]{64}$/.test(token)).map(([id, token]) => ({id, token}));
       }
-      if (!tasks.length) throw Error('This task needs its complete private link, including the part after #.');
+      if (!tasks.length) throw Error('Open the full private task link, including the part after #.');
       renderTasks();
       await Promise.all([refreshTasks(), compact ? Promise.resolve() : compactPrivateLink()]);
     } catch (e) {
       $('page-loading').hidden = true;
-      showError('Cannot open these analyses. ' + e.message, 'global-error');
+      showError(e.message, 'global-error');
     }
     return;
   }
@@ -655,10 +692,9 @@ async function init() {
     catalog = await api('/api/catalog');
     $('upload-limit').textContent = 'FASTQ / FASTQ.gz · ' + bytes(catalog.max_upload_bytes) + ' per file · up to ' + catalog.max_files + ' files';
     $('pipeline-link').href = catalog.pipeline_url;
-    $('large-file-note').textContent = 'Larger than ' + bytes(catalog.max_upload_bytes) + '? Run the pipeline locally. Gzip files must also expand to at most ' + bytes(catalog.max_expanded_bytes) + '. Online analyses are limited to ' + catalog.max_reads.toLocaleString() + ' reads per file.';
+    $('large-file-note').textContent = 'Up to ' + catalog.max_reads.toLocaleString() + ' reads per file and ' + bytes(catalog.max_expanded_bytes) + ' after decompression.';
     $('retention').textContent = catalog.retention_days + ' days';
-    $('email-note').textContent = catalog.mail_enabled ? 'Receive one summary when all files finish, or leave blank and use your private task links.' : 'Email delivery is not enabled on this server. Leave this blank and save your private task links to collect the reports here.';
-    $('privacy-delivery-note').textContent = catalog.mail_enabled ? 'Save your private task links before leaving. If you provide an email, we’ll also send them when all files finish.' : 'Save your task links before leaving. Without email delivery, lost links cannot be recovered here.';
+    if (!catalog.mail_enabled) $('email-note').textContent = 'Email is off on this server. Use your private task link to collect results.';
     $('code-field').hidden = !catalog.submission_key_required; $('submission-code').required = catalog.submission_key_required;
     updateCount();
     const example = new URLSearchParams(location.search).get('example');
@@ -667,7 +703,7 @@ async function init() {
       history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
       await loadExample(example);
     }
-  } catch (e) { showError('Cannot connect to the analysis service. ' + e.message, 'global-error'); $('submit-button').disabled = true; }
+  } catch (e) { showError('Check your connection and reload the page. ' + e.message, 'global-error'); $('submit-button').disabled = true; }
 }
 $('fastq-input').addEventListener('change', e => { if (catalog) addFiles(e.target.files); e.target.value = ''; });
 $('dropzone').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fastq-input').click(); } });
