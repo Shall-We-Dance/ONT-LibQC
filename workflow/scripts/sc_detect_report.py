@@ -107,7 +107,7 @@ def evidence_table(call):
     return table
 
 
-def block(summary):
+def block(summary, *, compact=False):
     """The recognition result that opens a report's barcode-layout section. Empty when the type was not probed."""
     call = summary.get('recognition')
     if not call:
@@ -139,6 +139,14 @@ def block(summary):
                      'the reads did not decide it.')
     lead, rest = notes[:1 + (0 if call['kits'] else 2)], notes[1 + (0 if call['kits'] else 2):]
     notes = [' '.join(lead)] + rest
+    support = ''
+    if compact and call['kits']:
+        # Keep the sampling denominator separate from whole-library barcode recovery.
+        facts = facts[:3]
+        recognition_note, *notes = notes
+        support = (f'<div class="atac-support"><strong>Layout support</strong>'
+                   f'<span>{reads:,} of {tested:,} sampled reads with library units</span>'
+                   f'<b>{percent(reads, tested)}</b></div>')
     grid = ''.join(f'<div class="{wide}"><dt>{label}</dt><dd>{html.escape(value)}</dd></div>'
                    for label, value, wide in facts)
     detail = (f'<p>Every layout below was tested on the same reads. A kit is recognised when at least {MIN_PARENTS} '
@@ -148,6 +156,9 @@ def block(summary):
               'barcode belongs: listed barcodes must be three times as common in the right place.</p>'
               + evidence_table(call))
     if call['kits']:
+        if compact:
+            detail = ('<p>' + html.escape(join(c['barcoding'] for c in found)) + '</p><p>'
+                      + recognition_note + '</p>' + detail)
         detail += '<p><strong>Without a barcode list.</strong> ' + ' '.join(observed_text(call['observed'])) + '</p>'
-    return ('<dl class="sc-recognised">' + grid + '</dl>' + ''.join(f'<p>{note}</p>' for note in notes)
+    return ('<dl class="sc-recognised">' + grid + '</dl>' + support + ''.join(f'<p>{note}</p>' for note in notes)
             + '<details><summary>How the library type was recognised</summary>' + detail + '</details>')

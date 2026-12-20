@@ -230,6 +230,18 @@ class TestReport(unittest.TestCase):
                      'The sample indexes carry the same cell barcodes', 'id="barcodes"', 'Nucleosome-free'):
             self.assertIn(text, page)
 
+    def test_layout_recovery_and_rank_cutoffs(self):
+        page = render(self.summary('10x-multiome-atac'))
+        self.assertIn('430 of 500 library units', page)
+        self.assertIn('86.0%', page)
+        self.assertIn('No match<br><strong>40</strong>8.0%', page)
+        self.assertIn('Unreadable<br><strong>30</strong>6.0%', page)
+        self.assertIn('Linker <small>8 bp', page)
+        self.assertIn('Top 10</span>', page)
+        self.assertNotIn('Top 100</span>', page)
+        self.assertIn('Central cuts (±50 bp)', page)
+        self.assertNotIn('Linker <small>', render(self.summary('10x-atac')))
+
     def test_report_opens_like_the_standard_sample_report(self):
         page = render(self.summary('10x-multiome-atac'))
         # Hero, navigation, status cards, composition, sequencing and library quality, in the standard order.

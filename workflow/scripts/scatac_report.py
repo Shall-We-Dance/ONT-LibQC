@@ -9,7 +9,50 @@ from scrna_chemistry import scope_label
 from scrna_chemistry_report import CSS as CHEMISTRY_CSS, _diagram
 from scrna_report import CSS, image_uri, percent, table
 
-BLUE, GRAY = '#266c9e', '#93a3b1'
+BLUE, GRAY = '#2374b9', '#8ba0b5'
+ATAC_CSS = '''
+.sc-report .atac-summary {font-variant-numeric:tabular-nums;min-width:0}
+.sc-report .atac-support,.sc-report .atac-heading,.sc-report .atac-share {
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:.9rem}
+.sc-report .atac-heading {justify-content:space-between;margin:14px 0 10px}
+.sc-report .atac-heading span,.sc-report .atac-support span,.sc-report .atac-note {
+  color:var(--muted);font-size:.85rem}
+.sc-report .atac-support b,.sc-report .atac-heading b {color:#2066a3;font-size:1rem}
+.sc-report .atac-support b {margin-left:auto}
+.sc-report .atac-locus {display:flex;align-items:center;gap:3px;margin:0 0 14px}
+.sc-report .atac-locus span {background:#eaf1f8;color:#415770;padding:9px 12px;text-align:center;
+  font-size:.85rem;border-radius:5px;font-weight:600}
+.sc-report .atac-locus .atac-bc {flex:2;background:#dcecff;color:#1a5c9c}
+.sc-report .atac-locus .atac-linker {flex:1;background:#def2f0;color:#16665f}
+.sc-report .atac-locus small {display:inline-block;font-size:.8rem;font-weight:400}
+.sc-report .atac-track {display:flex;overflow:hidden;border-radius:5px;background:#e5edf5;height:18px}
+.sc-report .atac-key {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 16px}
+.sc-report .atac-key div {font-size:.84rem;color:var(--muted);line-height:1.5}
+.sc-report .atac-key i {display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.sc-report .atac-key strong {color:var(--ink);font-size:1rem;margin-right:6px}
+.sc-report .atac-share {display:grid;grid-template-columns:5rem 1fr 4rem;margin:12px 0}
+.sc-report .atac-share b {text-align:right}
+.sc-report .atac-share .atac-track {height:10px}
+.sc-report .atac-summary .sc-stat {padding:12px 14px}
+.sc-report .atac-summary .sc-stat strong {font-size:1.4rem}
+.sc-report .atac-summary .sc-stat small {font-size:.86rem;color:var(--muted);font-weight:500}
+.sc-report .atac-summary .sc-table th,.sc-report .atac-summary .sc-table td {padding:8px 12px}
+.sc-report .atac-summary .atac-note {margin:12px 0 0}
+@media screen and (max-width:680px) {
+  .sc-report .atac-key {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sc-report .atac-locus span {font-size:.78rem;padding:7px 4px}
+  .sc-report .atac-support span {order:3;width:100%}
+  .sc-report .atac-summary .sc-stat {padding:10px}
+  .sc-report .atac-summary .sc-stat strong {font-size:1.15rem}
+  .sc-report .atac-summary .sc-stat small {display:block}
+}
+@media print {
+  .sc-report .atac-key,.sc-report .atac-locus,.sc-report .atac-track {print-color-adjust:exact}
+  .sc-report .atac-summary {break-inside:avoid}
+  .sc-report .atac-summary .sc-stat {padding:5pt}
+  .sc-report .atac-summary .sc-table :is(td,th) {padding:3pt;font-size:8pt}
+}
+'''
 STATUS = {'unresolved': 'No supported cell-barcode layout was found at the i5 position.',
           'insufficient_evidence': 'Too few tagmentation units were found to test for a cell-barcode layout.',
           'mixed_or_ambiguous': 'More than one cell-barcode layout is supported, so none was used.'}
@@ -34,7 +77,12 @@ def figure(draw, size=(5.4, 3.0)):
     ax = fig.subplots()
     draw(ax)
     ax.spines[['right', 'top']].set_visible(False)
-    ax.tick_params(labelsize=9)
+    ax.spines[['left', 'bottom']].set_color('#c6d4e2')
+    ax.tick_params(which='both', labelsize=10, colors='#50657b', length=0, pad=5)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.label.set_color('#394f67')
+        axis.label.set_size(10)
+    ax.set_axisbelow(True)
     buf = io.BytesIO()
     FigureCanvasSVG(fig).print_svg(buf, metadata={'Date': None})
     return buf.getvalue()
@@ -58,26 +106,41 @@ def tss_figure(tss):
     profile = tss['profile']
 
     def draw(ax):
-        ax.plot([20 * i - 2000 for i in range(len(profile))], profile, color=BLUE, linewidth=2)
-        ax.axhline(1, color=GRAY, linewidth=1, linestyle=(0, (3, 3)))
-        ax.set(xlabel='Distance from transcription start (bp)', ylabel='Cut sites relative to flanks',
-               xlim=(-2000, 2000), ylim=(0, None))
-        ax.grid(axis='y', alpha=.17)
-    return figure(draw)
+        x = [20 * i - 2000 for i in range(len(profile))]
+        ax.axvspan(-50, 50, color='#e1edfb', linewidth=0)
+        ax.fill_between(x, profile, color=BLUE, alpha=.10)
+        ax.plot(x, profile, color=BLUE, linewidth=1.8)
+        ax.axhline(1, color=GRAY, linewidth=1, linestyle=(0, (4, 3)))
+        ax.set(xlabel='Distance from TSS (bp)', ylabel='Relative cut density',
+               xlim=(-2000, 2000), ylim=(0, 1.12 * max(1, max(profile))))
+        ax.set_xticks([-2000, -1000, 0, 1000, 2000], ['−2,000', '−1,000', 'TSS', '+1,000', '+2,000'])
+        ax.grid(axis='y', color='#e5edf5')
+    return figure(draw, (5.6, 2.6))
 
 
 def rank_figure(ranks):
-    from matplotlib.ticker import ScalarFormatter
+    from matplotlib.ticker import StrMethodFormatter
 
     def draw(ax):
-        ax.step(range(1, len(ranks) + 1), ranks, where='post', color=BLUE, linewidth=2)
-        ax.set(xlabel='Barcode rank', ylabel='Units', xscale='log', yscale='log')
-        if max(ranks) < 15:
-            ax.set_yticks(sorted(set(ranks)))
-            ax.yaxis.set_major_formatter(ScalarFormatter())
-            ax.minorticks_off()
-        ax.grid(axis='y', alpha=.17)
-    return figure(draw)
+        x = range(1, len(ranks) + 1)
+        ax.step(x, ranks, where='post', color=BLUE, linewidth=1.8)
+        ax.fill_between(x, ranks, .8, step='post', color=BLUE, alpha=.10)
+        ax.set(xlabel='Barcode rank', ylabel='Library units', xscale='log', yscale='log',
+               ylim=(.8, max(2, max(ranks) * 1.3)), xlim=(.9, max(2, len(ranks) * 1.08)))
+        for k in ((1,) if len(ranks) == 1 else (10, 100, 1000)):
+            if k <= len(ranks):
+                ax.scatter(k, ranks[k - 1], s=26, color=BLUE, edgecolors='white', zorder=3)
+        for axis, maximum in ((ax.xaxis, len(ranks)), (ax.yaxis, max(ranks))):
+            ticks = [10 ** i for i in range(len(str(maximum)))]
+            if axis is ax.yaxis and ticks[-1] * 10 <= maximum * 1.3:
+                ticks.append(ticks[-1] * 10)
+            if maximum < 10:
+                ticks = list(range(1, maximum + 1))
+            axis.set_ticks(ticks)
+            axis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+        ax.minorticks_off()
+        ax.grid(axis='y', color='#e5edf5')
+    return figure(draw, (5.6, 2.6))
 
 
 def plot_block(title, svg, caption, name):
@@ -134,10 +197,27 @@ def layout_section(s):
     # The recognition block above, when there is one, has already named the kit and its layout.
     named = '' if kit.key in (s.get('recognition') or {}).get('kits', []) else (f'<strong>{html.escape(kit.label)}</strong> · '
                                              f'{sc_layouts.describe(sc_layouts.parse_layout(kit.layout))} at the i5 position. ')
-    content = (f'<p>{named}The structure is drawn under <a href="#library-shape">Library quality</a>.</p>'
-               + f'<p>{exact + corrected:,} of {total["units"]:,} library units carry a listed cell barcode '
-               f'({percent(exact + corrected, total["units"])}): {exact:,} exact and {corrected:,} after one '
-               f'unambiguous base correction. {total["units"] - read:,} units had no readable barcode position.</p>')
+    parts = ['<span>P5</span>']
+    for kind, value in sc_layouts.parse_layout(kit.layout):
+        if kind == 'B':
+            parts.append(f'<span class="atac-bc">Cell barcode <small>{value} bp</small></span>')
+        elif kind == 'L':
+            parts.append(f'<span class="atac-linker">Linker <small>{len(value)} bp</small></span>')
+    parts.append('<span>Read 1</span>')
+    n = total['units']
+    outcomes = [('Exact match', exact, BLUE), ('Corrected match', corrected, '#289b91'),
+                ('No match', read - exact - corrected, '#98acc1'), ('Unreadable', n - read, '#ced9e5')]
+    segments = ''.join(f'<i style="flex:{count};background:{color}"></i>' for _, count, color in outcomes)
+    key = ''.join(f'<div><i style="background:{color}"></i>{label}<br><strong>{count:,}</strong>{percent(count, n)}</div>'
+                  for label, count, color in outcomes)
+    content = ((f'<p>{named}</p>' if named else '') + '<div class="atac-summary">'
+               '<div class="atac-heading"><strong>Barcode position · i5</strong>'
+               '<a href="#library-shape">Library structure</a></div>'
+               '<div class="atac-locus">' + ''.join(parts) + '</div>'
+               '<div class="atac-heading"><strong>Barcode recovery</strong>'
+               f'<span>{exact + corrected:,} of {n:,} library units &nbsp; <b>{percent(exact + corrected, n)}</b></span></div>'
+               f'<div class="atac-track" aria-hidden="true">{segments}</div><div class="atac-key">{key}</div></div>')
+    evidence += '<p>Corrected matches require a single unambiguous base correction. Unreadable units lack a readable barcode position.</p>'
     return content + ('<details><summary>Layouts tested</summary>' + evidence
                       + f'<p>Listed barcodes match the molecule {orientation}.</p></details>')
 
@@ -156,33 +236,40 @@ def barcode_section(s):
     m = s['metrics']
     stats, sharing = m['barcodes'], m['sample_index_sharing']
     effective, complexity = stats['effective'], m['complexity']
-    cards = [(f'{stats["barcodes"]:,}', 'Different cell barcodes seen'),
+    cards = [(f'{stats["barcodes"]:,}', 'Distinct barcodes'),
              (number(effective['estimate']) if effective['estimate'] else '—', 'Effective barcodes')]
-    for k in ('100', '1000'):
-        if k in stats['top_share']:
-            cards.append((f'{100 * stats["top_share"][k]:.1f}%', f'Units in the {int(k):,} most frequent barcodes'))
     content = stat_cards(cards)
+    if stats['top_share']:
+        content += '<div class="atac-heading"><strong>Share of barcoded units</strong></div>'
+        for k, share in sorted(stats['top_share'].items(), key=lambda item: int(item[0])):
+            content += (f'<div class="atac-share"><span>Top {int(k):,}</span><div class="atac-track" aria-hidden="true">'
+                        f'<i style="background:{BLUE};width:{100*share:.5f}%"></i></div><b>{share:.1%}</b></div>')
+    summary = content
+    detail = ''
     if effective['estimate']:
         high = number(effective['high']) if effective['high'] else 'unbounded'
-        content += (f'<p>Effective barcodes: {number(effective["estimate"])} (95% range {number(effective["low"])}–{high}), '
+        detail += (f'<p>Effective barcodes: {number(effective["estimate"])} (95% range {number(effective["low"])}–{high}), '
                     f'from {effective["repeat_pairs"]:,} pairs of units that share a barcode. This is the number of equally '
                     'used barcodes that would repeat as often. It is lower than the cell count when cells differ in '
                     'depth, and higher when many barcodes each hold a little of the library.</p>')
     elif effective['low']:
-        content += (f'<p>No two units shared a barcode, so the library uses at least {number(effective["low"])} '
+        detail += (f'<p>No two units shared a barcode, so the library uses at least {number(effective["low"])} '
                     'effective barcodes.</p>')
     if sharing['call'] == 'one_capture' and not s.get('single_capture'):
-        content += ('<p>The sample indexes carry the same cell barcodes, as one capture split over several indexes does. '
+        detail += ('<p>The sample indexes carry the same cell barcodes, as one capture split over several indexes does. '
                     'Barcode statistics pool them.</p>')
     elif sharing['call'] == 'separate_captures':
-        content += '<p>Barcode overlap between sample indexes is low, consistent with separate captures.</p>'
+        detail += '<p>Barcode overlap between sample indexes is low, consistent with separate captures.</p>'
     if s.get('single_capture'):
-        content += '<p>One capture was specified manually. Barcode counts are pooled across indexes.</p>'
+        detail += '<p>One capture was specified manually. Barcode counts are pooled across indexes.</p>'
     elif not m.get('pooled_as_one_capture', True):
-        content += '<p>Barcode counts keep sample indexes separate. A barcode at two indexes counts twice.</p>'
-    content = '<div class="sc-split"><div>' + content + '</div><div class="sc-plots">' + plot_block(
-        'Units per barcode', rank_figure(stats['ranks']), 'Barcodes ordered by their number of units.', 'barcode_rank') + '</div></div>'
-    detail = ''
+        detail += '<p>Barcode counts keep sample indexes separate. A barcode at two indexes counts twice.</p>'
+    if effective['estimate']:
+        summary += f'<p class="atac-note">Effective barcodes · 95% range {number(effective["low"])}–{high}</p>'
+    elif effective['low']:
+        summary += f'<p class="atac-note">At least {number(effective["low"])} effective barcodes.</p>'
+    content = '<div class="sc-split"><div class="atac-summary">' + summary + '</div><div class="sc-plots">' + plot_block(
+        'Units per barcode', rank_figure(stats['ranks']), 'Both axes use a log scale.', 'barcode_rank') + '</div></div>'
     scopes = {k: v for k, v in m['scopes'].items() if 'barcodes' in v}
     if len(scopes) > 1:
         rows = [(scope_label(scope), d['barcodes']['units'], d['barcodes']['barcodes'],
@@ -201,7 +288,7 @@ def barcode_section(s):
     detail += (f'That puts the usable part of the library at about {number(complexity["estimate"])} distinct fragments.</p>' if complexity['estimate']
                else f'The estimated one-sided 95% lower bound is {number(complexity["low"])} distinct fragments.</p>'
                if complexity['low'] else 'Too few fragments to estimate library size.</p>')
-    return content + '<details><summary>Sample indexes and repeated fragments</summary>' + detail + '</details>'
+    return content + '<details><summary>Effective barcodes, sample indexes and repeated fragments</summary>' + detail + '</details>'
 
 
 def render(s):
@@ -215,7 +302,7 @@ def render(s):
         markup = f'<section class="report-section" id="{anchor}"><h2>{title}</h2>{content}</section>'
         sections.append(markup)
 
-    section('Cell barcode layout', sc_detect_report.block(s) + layout_section(s), 'barcode-layout', 'Barcode layout')
+    section('Cell barcode layout', sc_detect_report.block(s, compact=bool(s['layout']['kit'])) + layout_section(s), 'barcode-layout', 'Barcode layout')
     sizes = m['sizes']
     if sizes['fragments']:
         rows = [(label, sizes['classes'][key], percent(sizes['classes'][key], sizes['fragments'])) for key, label in SIZE_LABELS]
@@ -250,16 +337,19 @@ def render(s):
     tss = m.get('tss')
     scored = bool(tss and tss['score'] is not None)
     if scored:
-        label = 'TSS enrichment'
+        score = f'{tss["score"]:.1f}×'
         if tss['relative_error'] is not None:
-            label += f' (± {tss["relative_error"] * tss["score"]:.1f})'
-        content = ('<div class="sc-split"><div>' + stat_cards([(f'{tss["score"]:.1f}', label),
-                               (percent(tss['fragments_within_1kb'], tss['fragments']), 'Fragments within 1 kb of a transcription start')])
-                   + f'<p>{tss["sites"]:,} transcription starts · {tss["center_cuts"]:,} central cuts · {tss["flank_cuts"]:,} flank cuts</p>'
+            score += f' <small>± {tss["relative_error"] * tss["score"]:.1f}</small>'
+        cards = [(score, 'Enrichment over flanks'),
+                 (percent(tss['fragments_within_1kb'], tss['fragments']), 'Fragments within 1 kb of TSS')]
+        counts = [('Transcription starts', tss['sites']), ('Central cuts (±50 bp)', tss['center_cuts']),
+                  ('Flank cuts (outer 100 bp per side)', tss['flank_cuts'])]
+        content = ('<div class="sc-split"><div class="atac-summary">' + stat_cards(cards)
+                   + table(['TSS profile', 'Count'], counts)
                    + '</div><div class="sc-plots">'
                    + plot_block('Cut sites around transcription starts', tss_figure(tss),
-                                'Both ends of each fragment count as cut sites.', 'tss_profile') + '</div></div>'
-                   f'<details><summary>How it is calculated</summary><p>Cut sites are piled up over {tss["sites"]:,} '
+                                '±50 bp band · Dashed line at the flank mean', 'tss_profile') + '</div></div>'
+                   f'<details><summary>How it is calculated</summary><p>Both ends of each fragment count as cut sites. Cuts are pooled over {tss["sites"]:,} '
                    'transcription starts, after collapsing identical gene starts on the same strand, within 2,000 bp on either side and oriented by strand. The pile-up is '
                    'divided by its mean over the outer 100 bp on each side. The score is the mean of the central 101 bp. '
                    f'It rests on {tss["center_cuts"]:,} central and {tss["flank_cuts"]:,} flank cut sites. '
@@ -275,5 +365,5 @@ def render(s):
     lost = sc_detect_report.unrecognised(s)
     page, scopes = sc_opening.opening(s, sc_detect_report.hero(s, 'scATAC-seq · Beta'),
                                       'Not recognised' if lost else 'scATAC-seq', navigation,
-                                      extra_css=CHEMISTRY_CSS + CSS + sc_detect_report.CSS, structure=structure)
+                                      extra_css=CHEMISTRY_CSS + CSS + sc_detect_report.CSS + ATAC_CSS, structure=structure)
     return sc_opening.finish(page, scopes, s, sections)
