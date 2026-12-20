@@ -168,109 +168,68 @@
 <p>Use shallow ONT sequencing to check your library before deep Illumina sequencing (<a href="https://www.biorxiv.org/content/10.64898/2026.10.19.760194v1#F1">Fig.&nbsp;1A</a>).</p>
 <ol class="input-flow" aria-label="From library aliquot to ONT-LibQC">
   <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-      <defs>
-        <linearGradient id="tube-glass">
-          <stop stop-color="#b5cede"/><stop offset=".25" stop-color="#fff"/><stop offset=".72" stop-color="#ebf4fb"/><stop offset="1" stop-color="#a4bdce"/>
-        </linearGradient>
-        <linearGradient id="tube-sample">
-          <stop stop-color="#efb353"/><stop offset=".35" stop-color="#ffe3a0"/><stop offset="1" stop-color="#f5bb5f"/>
-        </linearGradient>
-      </defs>
-      <ellipse cx="66" cy="111" rx="30" ry="3" fill="#dce6ef"/>
-      <!-- Open microcentrifuge tube and hinged lid -->
-      <g stroke="#48637d" stroke-width="1.7" fill="url(#tube-glass)">
-        <path d="M50 44Q38 46 36 38l-2-7 5-1 2 7q1 4 10 3Z"/>
-        <g transform="rotate(-35 28 27)">
-          <rect x="14" y="20" width="28" height="11" rx="3"/>
-          <rect x="9" y="16" width="38" height="7" rx="2"/>
-          <path d="M13 19h29" stroke="white"/>
-        </g>
-        <path d="M47 42h38l-2 37-13 29q-4 5-8 0L49 79Z"/>
-        <rect x="44" y="38" width="44" height="7" rx="2"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true">
+      <path fill="#85a8ca" d="M51 45H40q-5 0-7-5l-4-10 6-2 4 10h12Z"/>
+      <g transform="rotate(-35 28 27)">
+        <rect x="13" y="18" width="30" height="14" rx="3" fill="#b6cee5"/>
+        <rect x="7" y="15" width="42" height="8" rx="2" fill="#668db8"/>
       </g>
-      <path d="M51 71h30l-.5 7L68 106q-2 3-4 0L51.5 78Z" fill="url(#tube-sample)"/>
-      <ellipse cx="66" cy="71" rx="15" ry="2.6" fill="#ffdc89" stroke="#e5ac4e"/>
-      <path d="M54 49l1.5 28L64 98" fill="none" stroke="white" stroke-width="3.5" opacity=".78"/>
-      <path d="M73 51h10m-6 6h6m-11 6h10m-5 6h5m-10 6h9" stroke="#7895ad" stroke-width="1.5"/>
-      <!-- Pipette tip -->
-      <g transform="translate(70 34) rotate(70)" stroke="#405c78" stroke-width="1.6">
-        <path d="M-1 0l-3-24h8L1 0Z" fill="#d6e6ef"/>
-        <path d="M-1-2l-1-10h4L1-2Z" fill="#f6c163" stroke="none"/>
-        <path d="M-4-20h8v-15h-8Z" fill="url(#tube-glass)"/>
-        <path d="M-2-56h4v-14h-4Z" fill="#b2c9e2"/>
-        <rect x="-5" y="-73" width="10" height="4" rx="1.6" fill="#4774af"/>
-        <path d="M-6-32H6v-6l3-4v-17q0-3-3-3H-6q-3 0-3 3v17l3 4Z" fill="#628ac1"/>
-        <path d="M-6-58v15l3 4" fill="none" stroke="#bad3f0" stroke-width="2"/>
-        <rect x="-2" y="-56" width="7" height="10" rx="1" fill="#e8f2fe"/>
-        <path d="M-6-35H6"/>
+      <path fill="#c3d9ed" d="M45 43h42l-2 36-15 30q-4 6-8 0L47 79Z"/>
+      <path fill="#efa948" d="M47 73h38v6l-15 30q-4 6-8 0L47 79Z"/>
+      <path fill="#789ec5" d="M75 51h11v3H75zm4 7h7v3h-7zm-5 7h12v3H74Z"/>
+      <rect x="41" y="38" width="50" height="8" rx="2" fill="#668db8"/>
+      <g transform="translate(68 31) rotate(70)">
+        <path fill="#86abcd" d="M-1 0l-4-23v-14H5v14L1 0Z"/>
+        <rect x="-3" y="-70" width="6" height="15" fill="#86abcd"/>
+        <rect x="-7" y="-75" width="14" height="6" rx="2" fill="#36598b"/>
+        <path d="M-7-31H7v-6l4-5v-16q0-4-4-4H-7q-4 0-4 4v16l4 5Z" fill="#36598b"/>
+        <rect x="-4" y="-56" width="8" height="12" rx="1" fill="#c3d9ed"/>
       </g>
-      <path d="M69 36q-8 11 0 11t0-11Z" fill="#ffcd68" stroke="#c68d34"/>
+      <path d="M68 34q-11 15 0 15t0-15Z" fill="#efa948"/>
     </svg>
     <span>Library aliquot</span>
   </li>
   <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-      <defs>
-        <linearGradient id="ont-body" x2=".2" y2="1">
-          <stop stop-color="#fbfdff"/><stop offset=".6" stop-color="#d2e2ef"/><stop offset="1" stop-color="#b1c8dc"/>
-        </linearGradient>
-        <linearGradient id="ont-lid" x2=".4" y2="1">
-          <stop stop-color="#78bec2"/><stop offset="1" stop-color="#327787"/>
-        </linearGradient>
-      </defs>
-      <path d="M22 70 113 94M23 75l82 22" stroke="#dce6ef" stroke-width="12"/>
-      <path d="M124 67q17 3 19-10t-9-14q-19-3-13-17t32-5" stroke="#415d77" stroke-width="5" fill="none"/>
-      <g transform="translate(23 21) rotate(14)" stroke="#3d5671" stroke-width="1.8">
-        <rect x="101" y="15" width="15" height="16" rx="3" fill="#54738e"/>
-        <rect x="1" y="8" width="109" height="51" rx="8" fill="#7191ab"/>
-        <rect width="110" height="51" rx="8" fill="url(#ont-body)"/>
-        <path d="M5 10q0-6 7-6h88" stroke="white" fill="none" stroke-width="2.6"/>
-        <rect x="33" y="6" width="69" height="39" rx="6" fill="url(#ont-lid)"/>
-        <path d="M37 11h48l-25 29H37Z" fill="#b4e2e5" opacity=".32" stroke="none"/>
-        <rect x="40" y="12" width="55" height="27" rx="4" fill="#d4f2f2" opacity=".34" stroke="#d0f3f4"/>
-        <circle cx="82" cy="25.5" r="9" fill="#eef7fc" stroke="#316578"/>
-        <circle cx="82" cy="25.5" r="5" fill="#4895a4" stroke="none"/>
-        <path d="M46 20h19m-19 5h19m-19 5h19" stroke="#e2ffff"/>
-        <rect x="8" y="13" width="18" height="24" rx="3" fill="#f7fbff" stroke="#8ca8bc"/>
-        <circle cx="17" cy="25" r="4" fill="#22aa91" stroke="#28766f" stroke-width="1"/>
-        <path d="M13 55h20m5 0h5m5 0h5" stroke="#314d6e"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true">
+      <path fill="#486a93" d="M125 62q16 4 16-7 0-7-12-10-14-3-14-16 0-22 38-11l-2 6q-30-9-30 5 0 8 12 11 14 3 14 15 0 19-24 13Z"/>
+      <g transform="translate(23 20) rotate(14)">
+        <rect x="101" y="18" width="16" height="18" rx="3" fill="#36598b"/>
+        <rect width="110" height="55" rx="9" fill="#a9c6e2"/>
+        <rect x="33" y="7" width="70" height="41" rx="6" fill="#318c94"/>
+        <path fill="#96d5d3" d="M42 20h21v3H42zm0 6h21v3H42zm0 6h21v3H42Z"/>
+        <circle cx="83" cy="27.5" r="11" fill="#d6f2ef"/>
+        <circle cx="83" cy="27.5" r="5" fill="#236c79"/>
+        <rect x="8" y="14" width="18" height="27" rx="4" fill="white"/>
+        <circle cx="17" cy="27.5" r="4" fill="#23a28e"/>
       </g>
     </svg>
     <span>Shallow ONT sequencing</span>
   </li>
   <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-      <defs>
-        <linearGradient id="reads-sheet" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#edf4fb"/></linearGradient>
-      </defs>
-      <ellipse cx="81" cy="109" rx="45" ry="4" fill="#dce6ef"/>
-      <g stroke="#455e7c" stroke-width="1.8">
-        <rect x="46" y="17" width="64" height="82" rx="4" fill="#c5daef" transform="rotate(-12 78 58)"/>
-        <path d="M55 15h43l17 17v70q0 4-4 4H55q-4 0-4-4V19q0-4 4-4Z" fill="url(#reads-sheet)"/>
-        <path d="M98 15v14q0 3 3 3h14Z" fill="#b2cde7"/>
-      </g>
-      <g stroke-width="3">
-        <path d="M62 28h23m-23 7h12" stroke="#96aec6"/>
-        <path d="M62 45h44m-44 10h32m-32 10h39" stroke="#6995cc"/>
-        <path d="M73 45h11m4 10h6m-32 10h7" stroke="#efaf54"/>
-        <path d="M93 45h8m-36 10h13m5 10h10" stroke="#3ba899"/>
-      </g>
-      <rect x="60" y="75" width="64" height="23" rx="4" fill="#3c5488"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true">
+      <rect x="41" y="19" width="66" height="84" rx="4" fill="#82a6cc" transform="rotate(-12 74 61)"/>
+      <path d="M55 14h43l18 18v70q0 4-4 4H55q-4 0-4-4V18q0-4 4-4Z" fill="#d2e4f5"/>
+      <path d="M98 14v15q0 3 3 3h15Z" fill="#82a6cc"/>
+      <rect x="61" y="27" width="23" height="5" rx="2" fill="#789ec5"/>
+      <path fill="#5681b6" d="M61 42h45v5H61zm0 10h35v5H61zm0 10h40v5H61Z"/>
+      <path fill="#efa948" d="M72 42h11v5H72zm16 10h8v5h-8zm-27 10h8v5h-8Z"/>
+      <path fill="#259794" d="M92 42h10v5H92zm-27 10h13v5H65zm18 10h11v5H83Z"/>
+      <rect x="60" y="75" width="64" height="23" rx="4" fill="#36598b"/>
       <text x="92" y="91" fill="white" text-anchor="middle" font-size="14" font-weight="700">FASTQ</text>
     </svg>
     <span>ONT FASTQ or FASTQ.gz</span>
   </li>
   <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
-      <ellipse cx="80" cy="106" rx="53" ry="4" fill="#dce6ef"/>
-      <path d="M68 85h24l3 16H65Z" fill="#b2c8dc" stroke="#455e7c" stroke-width="1.7"/>
-      <rect x="55" y="100" width="50" height="5" rx="2.5" fill="#dbe7f3" stroke="#455e7c" stroke-width="1.7"/>
-      <rect x="17" y="14" width="126" height="76" rx="6" fill="white" stroke="#455e7c" stroke-width="2"/>
-      <path d="M18 32V20q0-5 5-5h114q5 0 5 5v12Z" fill="#3c5488"/>
-      <path d="M26 23h0m7 0h0m7 0h0" stroke="white" stroke-width="3"/>
-      <rect x="37" y="43" width="86" height="35" rx="4" fill="#edf5fc" stroke="#82a5c8" stroke-width="1.6" stroke-dasharray="4 4"/>
-      <path d="M80 65V49m-7 7 7-7 7 7M68 64v6h24v-6" stroke="#257f83" stroke-width="3.3" fill="none"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true">
+      <path d="M68 85h24l3 16H65Z" fill="#a9c6e2"/>
+      <rect x="54" y="100" width="52" height="6" rx="3" fill="#668db8"/>
+      <rect x="17" y="14" width="126" height="76" rx="6" fill="#d2e4f5"/>
+      <path d="M17 33V20q0-6 6-6h114q6 0 6 6v13Z" fill="#36598b"/>
+      <g fill="white">
+        <circle cx="27" cy="23.5" r="2"/><circle cx="35" cy="23.5" r="2"/><circle cx="43" cy="23.5" r="2"/>
+        <rect x="37" y="43" width="86" height="37" rx="4"/>
+      </g>
+      <path d="M80 48 68 60h9v7h6v-7h9ZM65 65h4v6h22v-6h4v10H65Z" fill="#25888b"/>
     </svg>
     <span>Upload to ONT-LibQC</span>
   </li>
