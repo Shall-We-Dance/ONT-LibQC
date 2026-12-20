@@ -2563,6 +2563,72 @@ button.structure-block:hover {
   margin: 0 8px 8px 0;
 }
 
+.input-flow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 18px 0;
+  border-radius: var(--radius-control);
+  background: var(--wash);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.input-flow li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.input-flow svg {
+  width: 96px;
+  height: 72px;
+}
+
+.input-flow li + li::before {
+  content: "";
+  position: absolute;
+  top: 31px;
+  left: 0;
+  width: min(5vw, 64px);
+  height: 10px;
+  background: #167b80;
+  clip-path: polygon(0 42%, calc(100% - 8px) 42%, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, calc(100% - 8px) 58%, 0 58%);
+  transform: translateX(-50%);
+}
+
+@media (max-width: 720px) {
+  .input-flow {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 14px 4px;
+  }
+
+  .input-flow li {
+    flex-direction: row;
+    gap: 14px;
+    text-align: left;
+  }
+
+  .input-flow svg {
+    flex: 0 0 64px;
+    height: 48px;
+  }
+
+  .input-flow li + li::before {
+    top: -17px;
+    left: 42px;
+    width: 18px;
+    transform: translateX(-50%) rotate(90deg);
+  }
+}
+
 .help-definitions {
   margin: 0;
 }

@@ -210,6 +210,14 @@ with tempfile.TemporaryDirectory() as directory:
                             if route=='/help':
                                 for section in ['uses', 'input', 'troubleshooting']:
                                     assert page.locator(f'#{section} h2').is_visible()
+                                steps = page.locator('#input .input-flow li')
+                                assert [step.strip() for step in steps.all_text_contents()] == [
+                                    'Finished library', 'Shallow ONT sequencing', 'FASTQ or FASTQ.gz', 'Upload to ONT-LibQC']
+                                icons = [icon.bounding_box() for icon in steps.locator('svg').all()]
+                                assert len(icons) == 4 and all(icon and icon['width'] > 0 for icon in icons)
+                                axis, size = ('x', 'width') if width == 1440 else ('y', 'height')
+                                assert all(a[axis] + a[size] < b[axis] for a, b in zip(icons, icons[1:]))
+                                page.locator('#input').screenshot(path=str(OUTPUT/f'input-{engine}-{width}.png'))
                                 cards = page.locator('#uses article')
                                 assert page.locator('#uses .help-group').all_text_contents() == [
                                     'General library QC', 'Assay-specific QC']
