@@ -138,7 +138,7 @@
       legend.className = 'report-print-note';
       legend.dataset.exportTemporary = 'true';
       legend.textContent = '— Not attributable to an individual sublibrary. Coloured markers indicate evaluated QC results.';
-      document.body.append(legend);
+      (document.querySelector('.report-hero') || document.body).append(legend);
     }
     document.documentElement.classList.add('report-exporting');
   }

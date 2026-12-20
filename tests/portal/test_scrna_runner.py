@@ -109,6 +109,22 @@ class ScrnaRunnerTests(unittest.TestCase):
                 run_phase(self.root, self.request, self.cfg, 'align')
         self.assertFalse((self.root / 'report').exists())
 
+    def test_beta_report_downloads_match_modality(self):
+        from ont_portal.scrna_job import package_scrna_report
+        for kind, artifact in [('scatac', 'fragments.tsv.gz'), ('spatial', 'barcode_gene_counts.tsv.gz')]:
+            source = self.root / kind
+            source.mkdir()
+            summary = dict(sample='toy', raw_reads=1, modality=kind, analysis_provenance={},
+                           physical_library={'index_pairing': {'pairs': []}})
+            (source / 'summary.json').write_text(json.dumps(summary))
+            (source / 'report.html').write_text('<html><body>Beta</body></html>')
+            (source / artifact).write_bytes(gzip.compress(b'fixture'))
+            report = self.root / (kind + '_report')
+            package_scrna_report(source, report, 'toy', 1)
+            self.assertTrue((report / 'data' / kind / artifact).is_file())
+            self.assertIn(artifact, (report / 'downloads.html').read_text())
+            self.assertEqual(json.loads((report / 'data/metrics/toy.json').read_text())['assay'], kind)
+
     def test_report_artifact_cannot_be_a_link_to_a_private_intermediate(self):
         out = self.root / 'scrna'
         out.mkdir()

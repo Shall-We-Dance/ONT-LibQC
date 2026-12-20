@@ -16,6 +16,6 @@
 #sc-name-editor .sc-name-status:empty {display:none}
 #sc-name-editor button[type=button] {background:white;color:var(--ink,#24374c)}
 #sc-name-editor button:disabled {opacity:.6;cursor:wait}
-.sc-report .scope-name,.sc-report .scope-display-name {overflow-wrap:anywhere}
+.pair-table .scope-name,.scope-display-name {overflow-wrap:anywhere}
 .sc-report .scope-display-name {font-weight:normal}
 @media print {.sc-name-edit,#sc-name-editor {display:none!important}}

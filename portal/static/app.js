@@ -5,7 +5,7 @@ let catalog, files = [], tasks = [], submitting = false, refreshing = false, ret
 let nextLocalId = 0;
 let loadingExample = false;
 const isRnaAssay = assay => ['rnaseq', 'clip', 'scrna'].includes(assay);
-const assayLabels = {chromatin: 'Chromatin', microc: 'Micro-C', rnaseq: 'RNA-seq (Beta)', clip: 'CLIP-seq (Beta)', scrna: 'scRNA-seq (Beta)'};
+const assayLabels = {chromatin: 'Chromatin', microc: 'Micro-C', rnaseq: 'RNA-seq (Beta)', clip: 'CLIP-seq (Beta)', scrna: 'Single cell (Beta)'};
 const assayLabel = assay => assayLabels[assay] || '';
 // The submission schema supplies the current menu. Private task pages can open without loading the catalog.
 function assayChoices() {
@@ -101,7 +101,7 @@ function updateAssay(entry) {
   for (const [assay, shortLabel] of assayChoices()) {
     const option = entry.assay.querySelector(`option[value="${assay}"]`);
     option.disabled = !assayAvailable(reference, assay);
-    const label = assay === 'chromatin' ? 'Chromatin · CUT&RUN / CUT&Tag / ChIP / ATAC, etc.' : shortLabel;
+    const label = assay === 'chromatin' ? 'Chromatin · CUT&RUN / CUT&Tag / ChIP / ATAC, etc.' : assay === 'scrna' ? 'Single cell (Beta) · scRNA-seq / scATAC-seq / spatial transcriptomics' : shortLabel;
     option.textContent = label + (option.disabled ? ' · unavailable for this reference' : '');
   }
   if (entry.assay.selectedOptions[0]?.disabled) {
@@ -112,7 +112,9 @@ function updateAssay(entry) {
   const assay = entry.assay.value, rna = isRnaAssay(assay);
   const singleCell = assay === 'scrna';
   entry.librarySettings.hidden = entry.librarySettings.disabled = singleCell;
-  entry.availabilityNote.textContent = singleCell ? 'Barcode layout is detected from the reads. Supported libraries include 10x Chromium, MGI C4 and Parse.'
+  entry.availabilityNote.textContent = singleCell
+    ? (reference?.single_cell_auto ? 'Automatically detects scRNA-seq, scATAC-seq and spatial transcriptomics (Beta).'
+      : reference ? 'Only scRNA-seq is available for this reference. Barcode layout is detected from the reads. Supported kits include 10x Chromium, MGI C4 and Parse.' : 'Choose a reference to check available library types.')
     : assay === 'microc' ? reference?.availability_note || '' : '';
   entry.availabilityNote.hidden = !entry.availabilityNote.textContent;
   entry.mapper.disabled = !assay || !entry.ref.value;

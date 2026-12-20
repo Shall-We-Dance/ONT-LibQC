@@ -5,6 +5,7 @@ from itertools import product
 from typing import Optional
 
 from library_sequences import edit_distance, rc
+from sc_calls import settle, status as call_status
 from scrna_parse_diagnostics import diagnose as diagnose_unmatched_parse
 
 PARSE = 'parse-wt-58'
@@ -14,6 +15,7 @@ TENX = {
     '10x-3p-v2': ('v2', 10, 'polyT'),
     '10x-3p-v3': ('3p-v3', 12, 'polyT'),
     '10x-3p-v4': ('3p-v4', 12, 'polyT'),
+    '10x-multiome-gex': ('arc-gex', 12, 'polyT'),
     '10x-5p-v1-v2': ('v2', 10, 'TSO'),
     '10x-5p-v3': ('5p-v3', 12, 'TSO'),
 }
@@ -22,7 +24,7 @@ LABELS = {
     C4: 'MGI DNBelab C4 · linked barcode pair',
     C4_COMPACT: 'MGI DNBelab C4 · contiguous barcode pair',
     **{name: name.replace('10x-', '10x Chromium ').replace('3p-', '3′ ').replace('5p-', '5′ ')
-       for name in TENX},
+       .replace('multiome-gex', 'Multiome GEX') for name in TENX},
 }
 TENX_TSO = 'TTTCTTATATGGG'
 SMART_HANDLE = 'AAGCAGTGGTATCAACGCAGAGT'
@@ -182,7 +184,7 @@ def barcode_exact(kit, seq, refs):
     if kit == PARSE:
         return all(seq[a:b] in ref for (a, b), ref in zip(parse_offsets(), refs['parse']))
     if kit in TENX:
-        return seq[:16] in refs['tenx'][TENX[kit][0]]
+        return seq[:16] in refs['tenx'].get(TENX[kit][0], ())
     bounds = ((6, 16), (22, 32)) if kit == C4 else ((0, 10), (10, 20))
     return all(seq[a:b] in ref for (a, b), ref in zip(bounds, refs['mgi']))
 
@@ -192,7 +194,7 @@ def tag_for(kit, seq, qual, refs, linkers=None, rescue=False):
         return parse_tag(seq, qual, refs['parse'], linkers, rescue)
     if kit in TENX:
         book, umi_len, anchor = TENX[kit]
-        if seq[:16] not in refs['tenx'][book]:
+        if seq[:16] not in refs['tenx'].get(book, ()):
             return None
         end = 16 + umi_len
         if anchor == 'polyT':
@@ -213,45 +215,54 @@ def tag_for(kit, seq, qual, refs, linkers=None, rescue=False):
     return tag_from_slices(seq, qual, bounds, refs['mgi'], (start, end), end + tail, rescue)
 
 
-def detect(group, refs):
+def layout_present(kit, seq):
+    """Is a 10x kit's anchor where its layout puts it, whatever the barcode?
+
+    The 10x kits differ only in their barcode lists, so a list must explain most units with the layout.
+    """
+    _, umi_len, anchor = TENX[kit]
+    end = 16 + umi_len
+    return bool(poly_t(seq, end)) if anchor == 'polyT' else similar(seq[end:end + len(TENX_TSO)], TENX_TSO)
+
+
+def collect(group, refs):
+    """What each kit explains in a set of units: found[kit][unit] = (ONT read, barcode)."""
     linkers = learn_parse_linkers(group, refs['parse'])
-    parents = {u.parent for u in group}
-    evidence = {}
+    found = {kit: {} for kit in LABELS}
+    exact, wrong_end, layout = Counter(), Counter(), Counter()
     unit_protocols = ['none'] * len(group)
     for kit in LABELS:
         family = kit.partition('-')[0]
-        support, combos = set(), set()
-        exact = supported = wrong_end = 0
         for index, unit in enumerate(group):
             seq, qual = (rc(unit.seq), unit.qual[::-1]) if kit == PARSE else (unit.seq, unit.qual)
             opposite = unit.seq if kit == PARSE else rc(unit.seq[-58:])
-            wrong_end += barcode_exact(kit, opposite, refs)
+            wrong_end[kit] += barcode_exact(kit, opposite, refs)
+            if kit in TENX and layout_present(kit, seq):
+                layout[kit] += 1
             if not barcode_exact(kit, seq, refs):
                 continue
-            exact += 1
+            exact[kit] += 1
             tag = tag_for(kit, seq, qual, refs, linkers)
             if tag:
-                supported += 1
-                support.add(unit.parent)
-                combos.add(tag.barcode)
+                found[kit][unit.name] = (unit.parent, tag.barcode)
                 # One unit can match sibling kit versions or distinct protocol families.
                 previous = unit_protocols[index]
                 if previous == 'none':
                     unit_protocols[index] = family
                 elif previous != family:
                     unit_protocols[index] = 'multiple'
-        evidence[kit] = {'exact_barcode_units': exact, 'opposite_end_exact': wrong_end, 'supported_units': supported,
-                         'parents': len(support), 'distinct_barcodes': len(combos)}
-    supported = sorted((kit for kit, e in evidence.items() if e['parents'] >= MIN_PARENTS and
-                        e['distinct_barcodes'] >= MIN_COMBINATIONS and e['parents'] >= 0.05 * len(parents)
-                        and e['exact_barcode_units'] >= 3 * e['opposite_end_exact']),
-                       key=lambda k: -evidence[k]['parents'])
-    if len(supported) > 1:
-        status, kit = 'mixed_or_ambiguous', None
-    elif supported:
-        status, kit = 'identified', supported[0]
-    else:
-        status, kit = ('insufficient_evidence' if len(parents) < MIN_PARENTS else 'unresolved'), None
+    return found, dict(exact), dict(wrong_end), dict(layout), linkers, unit_protocols
+
+
+def detect(group, refs):
+    found, exact, wrong_end, layout, linkers, unit_protocols = collect(group, refs)
+    parents = {u.parent for u in group}
+    supported, evidence = settle(found, len(parents), wrong_end, layout, {kit: exact.get(kit, 0) for kit in found})
+    for kit, e in evidence.items():
+        e['opposite_end_exact'] = e['control_exact']
+        if kit in TENX and TENX[kit][0] not in refs['tenx']:
+            e['verdict'] = 'no_list'
+    status, kit = call_status(supported, len(parents))
     counts = Counter(unit_protocols)
     unmatched = (unit for unit, family in zip(group, unit_protocols) if family == 'none')
     return {'status': status, 'kit': kit, 'units': len(group), 'parents': len(parents),

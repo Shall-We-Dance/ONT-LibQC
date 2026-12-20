@@ -301,7 +301,7 @@ class RnaBetaBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate('optionsFor(files[0]).assay'), 'clip')
                     assay_field = page.get_by_label('Library assayRequired', exact=True)
                     assay_field.select_option('scrna')
-                    self.assertTrue(page.get_by_text('Barcode layout is detected', exact=False).is_visible())
+                    self.assertTrue(page.get_by_text('Only scRNA-seq is available for this reference.', exact=False).is_visible())
                     self.assertTrue(page.get_by_label('Mycoplasma screen').is_hidden())
                     self.assertTrue(page.get_by_label('Alignment method').is_disabled())
                     # Invalid inactive settings cannot block the native HTML form.

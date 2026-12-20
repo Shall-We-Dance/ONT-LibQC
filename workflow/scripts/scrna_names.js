@@ -1,6 +1,6 @@
 (() => {
   const dialog = document.getElementById('sc-name-editor');
-  const table = document.querySelector('#library-quality .pair-table');
+  const table = document.querySelector('#library-quality .pair-table, #library-shape .pair-table');
   if (!dialog || !table) return;
 
   const inputs = new Map(Array.from(dialog.querySelectorAll('input[data-scope-id]'), input => [input.dataset.scopeId, input]));
@@ -31,7 +31,7 @@
 
   // Match scope labels only where the report renders a physical library identifier.
   const labels = [];
-  for (const el of document.querySelectorAll('main th, main .mixture-label, #chemistry h4, main details > summary, main [data-scope-label]')) {
+  for (const el of document.querySelectorAll('main th, .mixture-label, #chemistry h4, main details > summary, [data-scope-label], .report-section .sc-table th, .sc-report details > summary, .qc-matrix tbody th')) {
     const text = Array.from(el.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
     const id = el.dataset.scopeLabel || text.replace(/^Physical library · /, '');
     if (!cells.has(id)) continue;

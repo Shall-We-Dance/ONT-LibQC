@@ -221,5 +221,5 @@ def schema_payload():
             'ranges':RANGES,'rna_descriptive_ranges':['primary_mapping_rate','usable_fragment_rate','mitochondrial_fraction'],
             'assays':[{'id':'chromatin','label':'Chromatin','beta':False},{'id':'microc','label':'Micro-C','beta':False},
                       {'id':'rnaseq','label':'RNA-seq','beta':True},{'id':'clip','label':'CLIP-seq','beta':True},
-                      {'id':'scrna','label':'scRNA-seq','beta':True}],
+                      {'id':'scrna','label':'Single cell','beta':True}],
             'metric_profile':'ont_native','library_structure':structure_catalog()}

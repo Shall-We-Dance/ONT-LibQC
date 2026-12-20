@@ -315,7 +315,8 @@ def run(args):
             'scopes': scopes, 'metrics': metrics, 'mapq': args.mapq, 'star_version': star_version,
             'annotation': annotation_meta, 'reference': reference, 'single_capture': args.single_capture,
             'parse_well_map_sha256': scrna_resources.digest(Path(args.parse_well_map)) if wells else None,
-            'barcode_resources_sha256': scrna_resources.HASHES,
+            'barcode_resources_sha256': scrna_resources.used(args.barcodes),
+            'recognition': getattr(args, 'recognition', None),
         }
         summary['physical_library'] = physical_library_summary(adapter, work, summary['native_mgi_units'])
         rna_qc.write_tsv(result / 'barcode_gene_counts.tsv.gz', entries,
@@ -368,3 +369,10 @@ def add_commands(sub):
     p = sub.add_parser('prepare-scrna-barcodes', help='Fetch checksum-pinned public barcode definitions')
     p.add_argument('--out', required=True, type=Path)
     p.set_defaults(func=lambda args: scrna_resources.prepare(args.out))
+    # Sibling single-cell workflows share this entry point.
+    import scatac_qc
+    import spatial_qc
+    scatac_qc.add_commands(sub)
+    spatial_qc.add_commands(sub)
+    import sc_detect
+    sc_detect.add_commands(sub)

@@ -93,7 +93,7 @@ def table(headers, rows):
     return '<div class="sc-wrap"><table class="sc-table"><thead><tr>' + head + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table></div>'
 
 
-def plot(metrics, rank):
+def plot(metrics, rank, noun='Barcode combination'):
     from matplotlib.backends.backend_svg import FigureCanvasSVG
     from matplotlib.figure import Figure
     from matplotlib.ticker import MaxNLocator, ScalarFormatter
@@ -102,7 +102,7 @@ def plot(metrics, rank):
     if rank:
         ranks = metrics['ranks']
         ax.step(range(1, len(ranks) + 1), ranks, where='post', color='#266c9e', linewidth=2, marker='.' if len(ranks) == 1 else None)
-        ax.set(xlabel='Barcode combination rank', ylabel='Observed UMIs', xscale='log', yscale='log')
+        ax.set(xlabel=noun + ' rank', ylabel='Observed UMIs', xscale='log', yscale='log')
         if max(ranks) < 15:
             ax.set_yticks(sorted(set(ranks)))
             ax.yaxis.set_major_formatter(ScalarFormatter())
@@ -284,25 +284,39 @@ def metaplot_section(metrics, figures, mapq):
     return content + '</details>'
 
 
-def render(s, family_figure=None, region_figure=None, metaplot_figures=None):
+# Wording and sections that differ between single-cell RNA and its sibling workflows.
+SCRNA = {'title': 'Single-cell RNA QC', 'assay': 'Shallow scRNA-seq', 'stage': 'Beta',
+         'chemistry_title': 'Chemistry detection', 'chemistry_nav': 'Chemistry', 'chemistry': render_chemistry,
+         'unit': 'Barcode combination', 'units': 'combinations', 'cell_note': ' Cell recovery was not estimated.',
+         'extra': lambda summary: (),
+         # A sibling may supply the page frame: frame(summary, navigation, sections) -> page. It then draws the
+         # header and the library sections itself, and this renderer contributes the sections after them.
+         'frame': None}
+
+
+def render(s, family_figure=None, region_figure=None, metaplot_figures=None, variant=SCRNA):
     esc = html.escape
     m, scopes = s['metrics'], s['scopes']
-    mark = image_uri(MARK.read_bytes())
-    css = Path(__file__).with_name('report_modern.css').read_text() + CHEMISTRY_CSS
-    sample = esc(s['sample'])
-    provenance = s['analysis_provenance']
-    version = esc(analysis_label(provenance, provenance['pipeline_version'] + ' · ' + provenance['pipeline_build']))
     eligible = any(d['kit'] for d in scopes.values())
-    overview = [('ONT reads', s['raw_reads']), ('Non-dimer units', s['non_dimer_units']),
-                ('Qualified cDNA', sum(m['mapping'].values()) if eligible else None)]
-    overview_html = ''.join(f'<div><dt>{label}</dt><dd>{format(n, ",") if n is not None else "—"}</dd></div>'
-                            for label, n in overview)
-    pieces = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{sample} · Single-cell RNA QC (Beta)</title>{favicon(mark)}<style>{css}{CSS}</style></head><body class="sc-report">',
-              brand_bar(mark, 'Single-cell RNA QC'),
-              f'<header class="report-hero"><div><h1>{sample}</h1><p>Shallow scRNA-seq <span class="rna-beta">Beta</span> · {esc(s["assembly"])}</p>'
-              f'<small>{version}</small></div><dl class="sc-overview">{overview_html}</dl></header>']
+    if not variant['frame']:
+        mark = image_uri(MARK.read_bytes())
+        css = Path(__file__).with_name('report_modern.css').read_text() + CHEMISTRY_CSS
+        if s.get('recognition'):
+            from sc_detect_report import CSS as recognition_css
+            css += recognition_css
+        sample = esc(s['sample'])
+        provenance = s['analysis_provenance']
+        version = esc(analysis_label(provenance, provenance['pipeline_version'] + ' · ' + provenance['pipeline_build']))
+        overview = [('ONT reads', s['raw_reads']), ('Non-dimer units', s['non_dimer_units']),
+                    ('Qualified cDNA', sum(m['mapping'].values()) if eligible else None)]
+        overview_html = ''.join(f'<div><dt>{label}</dt><dd>{format(n, ",") if n is not None else "—"}</dd></div>'
+                                for label, n in overview)
+        pieces = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{sample} · {variant["title"]} ({variant["stage"]})</title>{favicon(mark)}<style>{css}{CSS}</style></head><body class="sc-report">',
+                  brand_bar(mark, variant['title']),
+                  f'<header class="report-hero"><div><h1>{sample}</h1><p>{variant["assay"]} <span class="rna-beta">{variant["stage"]}</span> · {esc(s["assembly"])}</p>'
+                  f'<small>{version}</small></div><dl class="sc-overview">{overview_html}</dl></header>']
     navigation, sections = [], []
-    short_labels = {'sublibrary-composition': 'Sublibraries', 'chemistry': 'Chemistry', 'gene-yield': 'Gene yield',
+    short_labels = {'sublibrary-composition': 'Sublibraries', 'chemistry': variant['chemistry_nav'], 'gene-yield': 'Gene yield',
                     'unit-to-gene': 'Unit yield', 'sequencing-depth': 'Depth', 'rna-families': 'RNA families',
                     'transcript-regions': 'Transcript regions', 'transcript-metaplot': 'Metaplot'}
     def add_panel(markup, beside_previous=False):
@@ -316,24 +330,29 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None):
             navigation.append((anchor, short_labels.get(anchor, title)))
         add_panel(f'<section class="report-section"{target}><h2>' + title + '</h2>' + content + '</section>', beside_previous)
 
-    section('Library quality', library_identity(s), 'library-quality')
-    composition = sublibrary_composition(s)
-    if composition:
-        section('Sublibrary composition', composition, 'sublibrary-composition')
-    if m.get('species_composition'):
-        navigation.append(('species-composition', 'Species'))
-        add_panel(render_species(m['species_composition']), beside_previous=bool(composition))
-    section('Chemistry detection', render_chemistry(s, table), 'chemistry')
-    if not eligible:
+    if not variant['frame']:
+        section('Library quality', library_identity(s), 'library-quality')
+        composition = sublibrary_composition(s)
+        if composition:
+            section('Sublibrary composition', composition, 'sublibrary-composition')
+        if m.get('species_composition'):
+            navigation.append(('species-composition', 'Species'))
+            add_panel(render_species(m['species_composition']), beside_previous=bool(composition))
+    import sc_detect_report
+    section(variant['chemistry_title'], sc_detect_report.block(s) + variant['chemistry'](s, table), 'chemistry')
+    for title, content, anchor in variant['extra'](s):
+        section(title, content, anchor)
+    if not eligible and not variant['frame']:
         section('Barcode and gene QC', '<p>Barcode-resolved metrics require a supported library layout.</p>')
-    else:
+    elif eligible:
         stats = [('Detected genes', m['genes']), ('Distinct UMIs', m['molecules']),
-                 ('Barcode combinations with a UMI', m['barcodes']), ('Combinations with ≥2 genes', m['barcodes_ge_2_genes'])]
+                 (variant['unit'] + 's with a UMI', m['barcodes']),
+                 (variant['units'].capitalize() + ' with ≥2 genes', m['barcodes_ge_2_genes'])]
         cards = ''.join(f'<div class="sc-stat"><strong>{v:,}</strong><span>{label}</span></div>' for label, v in stats)
         notes = []
         if any(d['kit'] == PARSE for d in scopes.values()) and not s['parse_well_map_sha256']:
             notes.append('Parse uses both random and poly(T) primers. Without a kit-specific well map, their round-1 barcodes are counted separately.')
-        notes.append(f'{m["singleton_barcodes"]:,} combinations have one observed UMI. Cell recovery was not estimated.')
+        notes.append(f'{m["singleton_barcodes"]:,} {variant["units"]} have one observed UMI.' + variant['cell_note'])
         if m['assigned_units']:
             repeated = m['assigned_units'] - m['molecules']
             notes.append(f'{repeated:,} of {m["assigned_units"]:,} countable gene-assigned units repeated a barcode–gene–UMI key ({percent(repeated, m["assigned_units"])}).')
@@ -371,9 +390,9 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None):
         section('From library unit to gene', info, 'unit-to-gene', beside_previous=True)
         if m['molecules']:
             figures = []
-            for rank, title, caption in ((True, 'Barcode rank', 'Each combination is ordered by its observed UMIs.'),
+            for rank, title, caption in ((True, variant['unit'].split()[0] + ' rank', 'Each ' + variant['units'][:-1] + ' is ordered by its observed UMIs.'),
                                          (False, 'Observed-depth rarefaction', 'Subsampling uses the gene-assigned units that enter the molecule counts.')):
-                figures.append(f'<figure><h3>{title}</h3><img src="{plot(m, rank)}" alt="{title}"><figcaption>{caption}</figcaption></figure>')
+                figures.append(f'<figure><h3>{title}</h3><img src="{plot(m, rank, variant["unit"])}" alt="{title}"><figcaption>{caption}</figcaption></figure>')
             section('Sequencing depth', '<div class="sc-plots">' + ''.join(figures) + '</div>', 'sequencing-depth')
         mapping = m['mapping']
         cdna = sum(mapping.values())
@@ -416,6 +435,8 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None):
         if metaplot:
             charts = metaplot_figures if metaplot_figures is not None else scrna_metaplot_plot.figures(metaplot)
             section('Transcript metaplot', metaplot_section(metaplot, charts, s['mapq']), 'transcript-metaplot', beside_previous=bool(regions))
+    if variant['frame']:
+        return variant['frame'](s, navigation, sections)
     if len(navigation) > 1:
         links = ''.join(f'<a href="#{anchor}">{esc(label)}</a>' for anchor, label in navigation)
         pieces.append('<nav class="report-nav" aria-label="Report sections">' + links + '</nav>')

@@ -1,0 +1,26 @@
+{
+  "737K-cratac-v1.txt.gz": {
+    "url": "https://raw.githubusercontent.com/Teichlab/scg_lib_structs/3b61a870094889ece95a4daee3314b5186e849a5/data/10X-Genomics/737K-cratac-v1.txt.gz",
+    "sha256": "d925f6a66c63ced67a62892f70928007f075cf7c3bb2c46451a89da33922270f"
+  },
+  "atac_737K-arc-v1.txt.gz": {
+    "url": "https://raw.githubusercontent.com/Teichlab/scg_lib_structs/3b61a870094889ece95a4daee3314b5186e849a5/data/10X-Genomics/atac_737K-arc-v1.txt.gz",
+    "sha256": "9a4c8f29a05f59b9a4d7525a2f44d1778ccfa540a8832ad9f5f84047f374cc26"
+  },
+  "gex_737K-arc-v1.txt.gz": {
+    "url": "https://raw.githubusercontent.com/Teichlab/scg_lib_structs/3b61a870094889ece95a4daee3314b5186e849a5/data/10X-Genomics/gex_737K-arc-v1.txt.gz",
+    "sha256": "1279bb7ba28ddcd805e2f16ebd5d6933b7b1e7f128e18aabfe6ae8cd7b7bf710"
+  },
+  "visium-v1_coordinates.txt": {
+    "url": "https://raw.githubusercontent.com/mahmoodlab/HEST/56b242670f4bd27e30fd2438a2aafc414cae1460/assets/barcode_coords/visium-v1_coordinates.txt",
+    "sha256": "d4aad42f1580d2b0da921bfb8bc52b2866f3e84d04ed5e549ba87aeab59a4b18"
+  },
+  "visium-v3_coordinates.txt": {
+    "url": "https://raw.githubusercontent.com/mahmoodlab/HEST/56b242670f4bd27e30fd2438a2aafc414cae1460/assets/barcode_coords/visium-v3_coordinates.txt",
+    "sha256": "8aea3846932d5326ca21204ff1cea184eda08f74a530b8a2706f5247807792ab"
+  },
+  "visium-v5_coordinates.txt": {
+    "url": "https://raw.githubusercontent.com/mahmoodlab/HEST/56b242670f4bd27e30fd2438a2aafc414cae1460/assets/barcode_coords/visium-v5_coordinates.txt",
+    "sha256": "e50c05c29dea49d6456ab55c77888e138fd1f836468775c0538a4f2f1415702f"
+  }
+}

@@ -7,10 +7,13 @@ import sys
 
 def scrna_command(root, request, resources, pipeline):
     options = request['options']
-    command = [sys.executable, str(pipeline / 'workflow/scripts/ont_qc.py'), 'scrna',
+    mode = 'sc' if resources.get('bowtie2_index') and resources.get('chrom_sizes') else 'scrna'
+    command = [sys.executable, str(pipeline / 'workflow/scripts/ont_qc.py'), mode,
                '--fastq', str(root / 'input.fastq.gz'), '--out', str(root / 'scrna'),
                '--sample', options['sample'], '--threads', str(request['cores']),
                '--mapq', str(options.get('params', {}).get('mapq', 20))]
+    if mode == 'sc':
+        command.extend(['--bowtie2-index', resources['bowtie2_index'], '--chrom-sizes', resources['chrom_sizes']])
     for key in ('assembly', 'star_index', 'gtf', 'barcodes'):
         command.extend(['--' + key.replace('_', '-'), resources[key]])
     for key in ('rna_family_gtf', 'rna_source_panel', 'repeatmasker', 'species_panel'):
@@ -36,7 +39,10 @@ def package_scrna_report(source, report, sample, raw_reads):
         raise ValueError('Single-cell report does not match the submitted sample and read count')
     samples = report / 'samples'
     samples.mkdir(parents=True)
-    data = report / 'data/scrna'
+    modality = summary.get('modality', 'scrna')
+    if modality not in ('scrna', 'scatac', 'spatial'):
+        raise ValueError('Unknown single-cell report modality')
+    data = report / 'data' / modality
     data.mkdir(parents=True)
     assets = report / 'assets'
     copy_mark(assets)
@@ -52,7 +58,8 @@ def package_scrna_report(source, report, sample, raw_reads):
     items = []
     for filename, label, folder in (
         ('summary.json', 'Single-cell QC summary (JSON)', data),
-        ('barcode_gene_counts.tsv.gz', 'Barcode and gene UMI counts (TSV.gz)', data),
+        (('fragments.tsv.gz', 'Fragments with a cell barcode (TSV.gz)', data) if modality == 'scatac'
+         else ('barcode_gene_counts.tsv.gz', 'Barcode and gene UMI counts (TSV.gz)', data)),
         ('rna_families.svg', 'RNA family distribution (SVG)', assets),
         ('transcript_regions.svg', 'Coding transcript regions (SVG)', assets),
         ('transcript_metaplot.svg', 'Transcript metaplot (SVG)', assets),
@@ -67,6 +74,6 @@ def package_scrna_report(source, report, sample, raw_reads):
 
     pairs = summary['physical_library']['index_pairing']['pairs']
     catalog = [dict(scope_id=p['scope_id'], scope_name=p['name'], i5=p['i5'], i7=p['i7']) for p in pairs]
-    write_json(report / 'data/metrics' / (sample + '.json'), {'sample': sample, 'assay': 'scrna', 'sub_libraries': catalog})
+    write_json(report / 'data/metrics' / (sample + '.json'), {'sample': sample, 'assay': modality, 'sub_libraries': catalog})
     write_json(report / 'data/summary/provenance.json', {'analyses': {sample: summary['analysis_provenance']}})
     write_json(report / 'manifest.json', {'schema_version': 1, 'report_version': RELEASE_VERSION, 'samples': [sample]})

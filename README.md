@@ -139,3 +139,10 @@ Liu, H., & Kim, J. J. (2026). *ONT-LibQC: rapid quality control of chromatin ass
 ## License
 
 [MIT License](LICENSE).
+
+## Single cell (Beta)
+
+Select **Single cell** for [scRNA-seq](docs/SCRNA_QC.md), [scATAC-seq](docs/SCATAC_QC.md) or [spatial transcriptomics](docs/SPATIAL_QC.md).
+[Automatic recognition](docs/SC_RECOGNITION.md) requires the verified STARlong reference, Bowtie 2 index, chromosome sizes and the full barcode set.
+Run `python workflow/scripts/ont_qc.py prepare-sc-barcodes --out BARCODE_DIR` from the project root and refresh the portal catalog with `enable-scrna` using that directory.
+References with only the original scRNA resources retain the scRNA-seq workflow.

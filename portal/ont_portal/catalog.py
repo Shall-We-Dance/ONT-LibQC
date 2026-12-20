@@ -43,6 +43,7 @@ def minimap_ready(value):
 
 def public_catalog(catalog):
     result=[]
+    extended = bool(scrna_catalog.extended_barcodes(catalog.get('scrna_barcodes')))
     barcode_ready = scrna_catalog.barcodes_ready(catalog.get('scrna_barcodes'))
     for key,r in catalog['references'].items():
         sizes=Path(r['chrom_sizes'])
@@ -66,6 +67,7 @@ def public_catalog(catalog):
         scrna_ready=rna_ready and barcode_ready and scrna_catalog.reference_ready(key,r)
         result.append({'id':key,'label':r.get('label',key),'assembly':r.get('assembly',key),
             'ready':dna_ready,'rna_ready':rna_ready,'scrna_ready':scrna_ready,
+            'single_cell_auto':scrna_ready and extended and 'bowtie2' in mappers,
             'assays':(['chromatin','microc'] if dna_ready else [])+(['rnaseq','clip'] if rna_ready else [])+(['scrna'] if scrna_ready else []),
             'microc_mapper':microc_default(dict(r,mappers=mappers)),
             'availability_note':r.get('availability_note',''),
