@@ -14,6 +14,8 @@ def scrna_command(root, request, resources, pipeline):
                '--mapq', str(options.get('params', {}).get('mapq', 20))]
     if mode == 'sc':
         command.extend(['--bowtie2-index', resources['bowtie2_index'], '--chrom-sizes', resources['chrom_sizes']])
+        if resources.get('primary_chromosomes'):
+            command.extend(['--primary', ','.join(resources['primary_chromosomes'])])
     for key in ('assembly', 'star_index', 'gtf', 'barcodes'):
         command.extend(['--' + key.replace('_', '-'), resources[key]])
     for key in ('rna_family_gtf', 'rna_source_panel', 'repeatmasker', 'species_panel'):

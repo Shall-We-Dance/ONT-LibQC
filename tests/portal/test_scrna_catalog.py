@@ -70,6 +70,7 @@ class ScrnaCatalogTests(unittest.TestCase):
         self.assertFalse(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
         (self.barcodes / 'extra.gz').write_bytes(b'fixture')
         with patch('ont_portal.scrna_catalog.extended_barcodes', return_value=('extra.gz',)):
+            self.ref['primary_chromosomes'] = ['chr2', 'chr1']
             self.assertTrue(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
             cfg, mounts = self.build()
             resources = cfg['scrna']
@@ -82,10 +83,13 @@ class ScrnaCatalogTests(unittest.TestCase):
             self.assertEqual(command[2], 'sc')
             self.assertIn('--bowtie2-index', command)
             self.assertIn('--chrom-sizes', command)
+            self.assertEqual(command[command.index('--primary') + 1], 'chr2,chr1')
             self.ref['disabled_mappers'] = ['bowtie2']
             self.assertFalse(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
             legacy, _ = self.build()
-            self.assertEqual(scrna_command(self.root, request, legacy['scrna'], self.root)[2], 'scrna')
+            legacy_command = scrna_command(self.root, request, legacy['scrna'], self.root)
+            self.assertEqual(legacy_command[2], 'scrna')
+            self.assertNotIn('--primary', legacy_command)
 
     def test_allowlisted_readonly_files_and_species_aliases(self):
         (self.index / 'do-not-mount').write_text('unrelated')
