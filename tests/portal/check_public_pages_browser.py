@@ -211,8 +211,8 @@ with tempfile.TemporaryDirectory() as directory:
                                 for section in ['uses', 'input', 'troubleshooting']:
                                     assert page.locator(f'#{section} h2').is_visible()
                                 steps = page.locator('#input .input-flow li')
-                                assert [step.strip() for step in steps.all_text_contents()] == [
-                                    'Finished library', 'Shallow ONT sequencing', 'FASTQ or FASTQ.gz', 'Upload to ONT-LibQC']
+                                assert steps.locator('span').all_text_contents() == [
+                                    'Library aliquot', 'Shallow ONT sequencing', 'ONT FASTQ or FASTQ.gz', 'Upload to ONT-LibQC']
                                 icons = [icon.bounding_box() for icon in steps.locator('svg').all()]
                                 assert len(icons) == 4 and all(icon and icon['width'] > 0 for icon in icons)
                                 axis, size = ('x', 'width') if width == 1440 else ('y', 'height')

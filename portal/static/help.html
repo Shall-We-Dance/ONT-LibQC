@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=68"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=69"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
 <nav class="help-nav" aria-label="Help topics"><a href="#uses">Library checks</a><a href="#quick-start">Quick start</a><a href="#input">Input files</a><a href="#settings">Settings</a><a href="#results">Results</a><a href="#limits">Limits &amp; privacy</a><a href="#troubleshooting">Troubleshooting</a><a href="#contact">Contact</a><a href="#cite">Citation</a></nav>
 <section class="panel help-section" id="uses" aria-labelledby="uses-title">
   <h2 id="uses-title">What can I check with ONT-LibQC?</h2>
@@ -165,50 +165,114 @@
 <div class="help-examples"><div><h3>HL240 · Chromatin</h3><p>hg38 · U2OS cell line · 2,936 reads</p><p><a class="button secondary" href="/?example=HL240">Load example</a> <a href="/example-inputs/HL240.fastq.gz" download>Download FASTQ.gz</a> · <a href="/example/samples/HL240.html">View report</a></p></div><div><h3>HL120 · Micro-C</h3><p>dm6 · fruit fly · 4,799 reads</p><p><a class="button secondary" href="/?example=HL120">Load example</a> <a href="/example-inputs/HL120.fastq.gz" download>Download FASTQ.gz</a> · <a href="/example/samples/HL120.html">View report</a></p></div></div>
 </section>
 <section class="panel help-section" id="input"><h2>Input files</h2>
-<ol class="input-flow" aria-label="From library to upload">
+<p>Use shallow ONT sequencing to check your library before deep Illumina sequencing (<a href="https://www.biorxiv.org/content/10.64898/2026.10.19.760194v1#F1">Fig.&nbsp;1A</a>).</p>
+<ol class="input-flow" aria-label="From library aliquot to ONT-LibQC">
   <li>
-    <svg viewBox="0 0 96 72" aria-hidden="true" stroke="#466980" stroke-width="1.5" stroke-linejoin="round">
-      <path fill="white" d="M32 13h32l-2 28-11 24q-3 4-6 0L34 41Z"/>
-      <path fill="#a2ded8" stroke="none" d="M35 36h26l-1 5-11 23h-2L36 41Z"/>
-      <ellipse cx="48" cy="36" rx="13" ry="2" fill="#6fc3bd" stroke="none"/>
-      <path stroke="#167b80" stroke-linecap="round" d="m41 42 4 1m6 2 4-2m-10 6 5-1m-3 7h3"/>
-      <path stroke="#aac5d3" d="M55 21h8m-6 5h6m-8 5h7"/>
-      <rect x="29" y="7" width="38" height="8" rx="3" fill="#dfecef"/>
-      <path stroke="#a4c0ce" d="M31 11h34"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+      <defs>
+        <linearGradient id="tube-glass">
+          <stop stop-color="#b5cede"/><stop offset=".25" stop-color="#fff"/><stop offset=".72" stop-color="#ebf4fb"/><stop offset="1" stop-color="#a4bdce"/>
+        </linearGradient>
+        <linearGradient id="tube-sample">
+          <stop stop-color="#efb353"/><stop offset=".35" stop-color="#ffe3a0"/><stop offset="1" stop-color="#f5bb5f"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="66" cy="111" rx="30" ry="3" fill="#dce6ef"/>
+      <!-- Open microcentrifuge tube and hinged lid -->
+      <g stroke="#48637d" stroke-width="1.7" fill="url(#tube-glass)">
+        <path d="M50 44Q38 46 36 38l-2-7 5-1 2 7q1 4 10 3Z"/>
+        <g transform="rotate(-35 28 27)">
+          <rect x="14" y="20" width="28" height="11" rx="3"/>
+          <rect x="9" y="16" width="38" height="7" rx="2"/>
+          <path d="M13 19h29" stroke="white"/>
+        </g>
+        <path d="M47 42h38l-2 37-13 29q-4 5-8 0L49 79Z"/>
+        <rect x="44" y="38" width="44" height="7" rx="2"/>
+      </g>
+      <path d="M51 71h30l-.5 7L68 106q-2 3-4 0L51.5 78Z" fill="url(#tube-sample)"/>
+      <ellipse cx="66" cy="71" rx="15" ry="2.6" fill="#ffdc89" stroke="#e5ac4e"/>
+      <path d="M54 49l1.5 28L64 98" fill="none" stroke="white" stroke-width="3.5" opacity=".78"/>
+      <path d="M73 51h10m-6 6h6m-11 6h10m-5 6h5m-10 6h9" stroke="#7895ad" stroke-width="1.5"/>
+      <!-- Pipette tip -->
+      <g transform="translate(70 34) rotate(70)" stroke="#405c78" stroke-width="1.6">
+        <path d="M-1 0l-3-24h8L1 0Z" fill="#d6e6ef"/>
+        <path d="M-1-2l-1-10h4L1-2Z" fill="#f6c163" stroke="none"/>
+        <path d="M-4-20h8v-15h-8Z" fill="url(#tube-glass)"/>
+        <path d="M-2-56h4v-14h-4Z" fill="#b2c9e2"/>
+        <rect x="-5" y="-73" width="10" height="4" rx="1.6" fill="#4774af"/>
+        <path d="M-6-32H6v-6l3-4v-17q0-3-3-3H-6q-3 0-3 3v17l3 4Z" fill="#628ac1"/>
+        <path d="M-6-58v15l3 4" fill="none" stroke="#bad3f0" stroke-width="2"/>
+        <rect x="-2" y="-56" width="7" height="10" rx="1" fill="#e8f2fe"/>
+        <path d="M-6-35H6"/>
+      </g>
+      <path d="M69 36q-8 11 0 11t0-11Z" fill="#ffcd68" stroke="#c68d34"/>
     </svg>
-    Finished library
+    <span>Library aliquot</span>
   </li>
   <li>
-    <svg viewBox="0 0 96 72" aria-hidden="true" stroke="#466980" stroke-width="1.5">
-      <rect x="6" y="14" width="84" height="46" rx="7" fill="#c2d8df"/>
-      <rect x="6" y="11" width="84" height="45" rx="7" fill="#e1eff2"/>
-      <rect x="12" y="27" width="15" height="13" rx="2" fill="white"/>
-      <rect x="35" y="18" width="46" height="31" rx="4" fill="#8cbdc7"/>
-      <circle cx="74" cy="24" r="2" fill="#08787b" stroke="none"/>
-      <path stroke="#bcdfe3" d="M41 30h34m-34 4h34m-34 4h34"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+      <defs>
+        <linearGradient id="ont-body" x2=".2" y2="1">
+          <stop stop-color="#fbfdff"/><stop offset=".6" stop-color="#d2e2ef"/><stop offset="1" stop-color="#b1c8dc"/>
+        </linearGradient>
+        <linearGradient id="ont-lid" x2=".4" y2="1">
+          <stop stop-color="#78bec2"/><stop offset="1" stop-color="#327787"/>
+        </linearGradient>
+      </defs>
+      <path d="M22 70 113 94M23 75l82 22" stroke="#dce6ef" stroke-width="12"/>
+      <path d="M124 67q17 3 19-10t-9-14q-19-3-13-17t32-5" stroke="#415d77" stroke-width="5" fill="none"/>
+      <g transform="translate(23 21) rotate(14)" stroke="#3d5671" stroke-width="1.8">
+        <rect x="101" y="15" width="15" height="16" rx="3" fill="#54738e"/>
+        <rect x="1" y="8" width="109" height="51" rx="8" fill="#7191ab"/>
+        <rect width="110" height="51" rx="8" fill="url(#ont-body)"/>
+        <path d="M5 10q0-6 7-6h88" stroke="white" fill="none" stroke-width="2.6"/>
+        <rect x="33" y="6" width="69" height="39" rx="6" fill="url(#ont-lid)"/>
+        <path d="M37 11h48l-25 29H37Z" fill="#b4e2e5" opacity=".32" stroke="none"/>
+        <rect x="40" y="12" width="55" height="27" rx="4" fill="#d4f2f2" opacity=".34" stroke="#d0f3f4"/>
+        <circle cx="82" cy="25.5" r="9" fill="#eef7fc" stroke="#316578"/>
+        <circle cx="82" cy="25.5" r="5" fill="#4895a4" stroke="none"/>
+        <path d="M46 20h19m-19 5h19m-19 5h19" stroke="#e2ffff"/>
+        <rect x="8" y="13" width="18" height="24" rx="3" fill="#f7fbff" stroke="#8ca8bc"/>
+        <circle cx="17" cy="25" r="4" fill="#22aa91" stroke="#28766f" stroke-width="1"/>
+        <path d="M13 55h20m5 0h5m5 0h5" stroke="#314d6e"/>
+      </g>
     </svg>
-    Shallow ONT sequencing
+    <span>Shallow ONT sequencing</span>
   </li>
   <li>
-    <svg viewBox="0 0 96 72" aria-hidden="true" stroke-linejoin="round">
-      <path d="M27 6h30l13 13v46H27Z" stroke="#466980" stroke-width="1.5" fill="white"/>
-      <path d="M57 6v13h13" stroke="#466980" stroke-width="1.5" fill="#d9ebf3"/>
-      <path stroke="#7795aa" stroke-width="2" d="M34 17h15m-15 6h19m-19 21h6m-6 6h27m-27 6h20"/>
-      <path stroke="#285e9e" stroke-width="6" d="M33 34h5m20 0h5"/>
-      <path stroke="#a8caf0" stroke-width="6" d="M38 34h4m12 0h4"/>
-      <path stroke="#219357" stroke-width="6" d="M42 34h12"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+      <defs>
+        <linearGradient id="reads-sheet" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#edf4fb"/></linearGradient>
+      </defs>
+      <ellipse cx="81" cy="109" rx="45" ry="4" fill="#dce6ef"/>
+      <g stroke="#455e7c" stroke-width="1.8">
+        <rect x="46" y="17" width="64" height="82" rx="4" fill="#c5daef" transform="rotate(-12 78 58)"/>
+        <path d="M55 15h43l17 17v70q0 4-4 4H55q-4 0-4-4V19q0-4 4-4Z" fill="url(#reads-sheet)"/>
+        <path d="M98 15v14q0 3 3 3h14Z" fill="#b2cde7"/>
+      </g>
+      <g stroke-width="3">
+        <path d="M62 28h23m-23 7h12" stroke="#96aec6"/>
+        <path d="M62 45h44m-44 10h32m-32 10h39" stroke="#6995cc"/>
+        <path d="M73 45h11m4 10h6m-32 10h7" stroke="#efaf54"/>
+        <path d="M93 45h8m-36 10h13m5 10h10" stroke="#3ba899"/>
+      </g>
+      <rect x="60" y="75" width="64" height="23" rx="4" fill="#3c5488"/>
+      <text x="92" y="91" fill="white" text-anchor="middle" font-size="14" font-weight="700">FASTQ</text>
     </svg>
-    FASTQ or FASTQ.gz
+    <span>ONT FASTQ or FASTQ.gz</span>
   </li>
   <li>
-    <svg viewBox="0 0 96 72" aria-hidden="true" stroke="#167b80" stroke-width="1.5">
-      <rect x="10" y="8" width="76" height="56" rx="6" fill="white"/>
-      <path stroke="#b2cbd7" d="M11 22h74"/>
-      <path stroke="#597789" stroke-width="3" stroke-linecap="round" d="M19 15h0m7 0h0m7 0h0"/>
-      <rect x="21" y="30" width="54" height="26" rx="3" fill="#edf6f7" stroke="#d1e4e9"/>
-      <path d="M48 50V36m-6 6 6-6 6 6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <svg viewBox="0 0 160 120" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="80" cy="106" rx="53" ry="4" fill="#dce6ef"/>
+      <path d="M68 85h24l3 16H65Z" fill="#b2c8dc" stroke="#455e7c" stroke-width="1.7"/>
+      <rect x="55" y="100" width="50" height="5" rx="2.5" fill="#dbe7f3" stroke="#455e7c" stroke-width="1.7"/>
+      <rect x="17" y="14" width="126" height="76" rx="6" fill="white" stroke="#455e7c" stroke-width="2"/>
+      <path d="M18 32V20q0-5 5-5h114q5 0 5 5v12Z" fill="#3c5488"/>
+      <path d="M26 23h0m7 0h0m7 0h0" stroke="white" stroke-width="3"/>
+      <rect x="37" y="43" width="86" height="35" rx="4" fill="#edf5fc" stroke="#82a5c8" stroke-width="1.6" stroke-dasharray="4 4"/>
+      <path d="M80 65V49m-7 7 7-7 7 7M68 64v6h24v-6" stroke="#257f83" stroke-width="3.3" fill="none"/>
     </svg>
-    Upload to ONT-LibQC
+    <span>Upload to ONT-LibQC</span>
   </li>
 </ol>
 <dl class="help-definitions">

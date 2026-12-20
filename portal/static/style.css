@@ -2587,18 +2587,18 @@ button.structure-block:hover {
 }
 
 .input-flow svg {
-  width: 96px;
-  height: 72px;
+  width: min(100%, 144px);
+  height: 108px;
 }
 
 .input-flow li + li::before {
   content: "";
   position: absolute;
-  top: 31px;
+  top: 49px;
   left: 0;
-  width: min(5vw, 64px);
+  width: min(4vw, 54px);
   height: 10px;
-  background: #167b80;
+  background: #526f93;
   clip-path: polygon(0 42%, calc(100% - 8px) 42%, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, calc(100% - 8px) 58%, 0 58%);
   transform: translateX(-50%);
 }
@@ -2606,7 +2606,7 @@ button.structure-block:hover {
 @media (max-width: 720px) {
   .input-flow {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 22px;
     padding: 14px 4px;
   }
 
@@ -2617,13 +2617,13 @@ button.structure-block:hover {
   }
 
   .input-flow svg {
-    flex: 0 0 64px;
-    height: 48px;
+    flex: 0 0 80px;
+    height: 60px;
   }
 
   .input-flow li + li::before {
-    top: -17px;
-    left: 42px;
+    top: -16px;
+    left: 50px;
     width: 18px;
     transform: translateX(-50%) rotate(90deg);
   }
