@@ -11,7 +11,7 @@ from .worker_cpu import cpu_limits
 from .worker_phases import PhasePool
 from .schema import Options
 from .report_files import REPORT_FILE_SUFFIXES
-from .store import Store, ACTIVE, TERMINAL, token_for
+from .store import Store, TERMINAL
 from .catalog import job_config, public_catalog
 from .mappers import BWA_INDEX_KEYS, resolve_mapper, microc_bwa_mapper
 from .star_resources import star_memory_bytes

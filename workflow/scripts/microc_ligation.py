@@ -2,7 +2,7 @@
 """Conservative whole-insert split-alignment evidence for blunt-end Micro-C ligation.
 Counts are resolved genomic blocks, not direct biochemical junction measurements.
 """
-import argparse,collections,csv,gzip,json,math,re,subprocess
+import argparse,collections,csv,gzip,json,re
 from pathlib import Path
 CATEGORIES=['1','2','3','4','5+','unresolved']
 CATEGORY_COLORS=('#8293a4', '#3286a1', '#479976', '#c49a42', '#926b99', '#c1c7cc')
@@ -119,7 +119,6 @@ def plots(result,units_path,segments_path,output):
     from report_palette import SUBLIBRARY_COLORS
     # The same typeface as the other report figures, wherever it is installed.
     plt.rcParams['font.sans-serif']=['Arial','Helvetica','Liberation Sans','DejaVu Sans'];plt.rcParams['font.family']='sans-serif'
-    import numpy as np
     from report_palette import scope_color
     with gzip.open(units_path,'rt') as f:rows=list(csv.DictReader(f,delimiter='\t'))
     with gzip.open(segments_path,'rt') as f:segs=list(csv.DictReader(f,delimiter='\t'))

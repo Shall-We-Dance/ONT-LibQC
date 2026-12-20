@@ -1,5 +1,5 @@
 """Remove the web job's redundant all-sample overview, retaining scientific data."""
-import html, json, re
+import html, re
 from pathlib import Path
 
 

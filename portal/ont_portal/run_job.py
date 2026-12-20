@@ -1,5 +1,5 @@
 """Executed only inside an offline, single-job container. No credentials are mounted."""
-import gzip, json, os, re, shutil, subprocess, sys, time
+import gzip, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 import yaml
 

@@ -16,7 +16,6 @@ import html
 import itertools
 import json
 import math
-import random
 import re
 import statistics
 import subprocess

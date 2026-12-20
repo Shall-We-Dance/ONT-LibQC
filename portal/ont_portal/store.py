@@ -1,4 +1,4 @@
-import hashlib, hmac, json, sqlite3, time
+import hashlib, hmac, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
 
