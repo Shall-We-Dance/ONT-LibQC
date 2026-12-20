@@ -1,4 +1,4 @@
-"""Self-contained RNA/CLIP report fragments, with explicit support denominators."""
+"""Self-contained RNA report fragments, with explicit support denominators."""
 import html
 import csv
 import gzip
@@ -343,7 +343,7 @@ def core_figures(metrics, rows, prefix, label, small_rna=False, between='', asse
 
 
 def render_motifs(motif):
-    parts = ['<h4>CLIP motif calling</h4>']
+    parts = ['<h4>Sequence motif enrichment</h4>']
     if motif.get('engine') != 'HOMER':
         parts.append('<div class="rna-motif-notice" role="note">HOMER analysis has not been run for this report.</div>')
     elif motif['status'] == 'insufficient_units':
@@ -465,7 +465,8 @@ def transcript_panels(scopes, sublibraries, labels, colors, prefix, summary):
             skipped.append(labels[scope])
             continue
         label = esc(labels[scope])
-        url = esc(prefix + '/' + quote(plot, safe=''))
+        folder = prefix[scope] if isinstance(prefix, dict) else prefix
+        url = esc(folder + '/' + quote(plot, safe=''))
         figures.append(f'<figure><figcaption><i style="background:{colors[scope]}"></i>{label}{coverage_note(metrics)}</figcaption>'
                        f'<a href="{url}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="{url}" '
                        f'alt="{label} transcript coverage"></a></figure>')
@@ -513,7 +514,7 @@ def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
         return '<section class="report-section" id="rna-qc"><h2>RNA QC · Beta</h2><p>RNA QC results are unavailable.</p></section>'
     data = json.loads(path.read_text())
     prefix = (relative_prefix or '../qc/rna/' + quote(data['sample'], safe='')).rstrip('/')
-    title = 'CLIP-seq QC' if data['assay'] == 'clip' else 'RNA-seq QC'
+    title = 'RNA QC'
     scope_labels = scope_labels or {}
     parts = ['<section class="report-section rna-report" id="rna-qc"><h2>' + title + ' <span class="rna-beta">Beta</span></h2>']
     unit_path = path.parent / 'units.tsv.gz'
@@ -594,10 +595,12 @@ def render_rna_section(summary_path, relative_prefix=None, scope_labels=None):
             between = small_rna_block(data, labels, colors, prefix)
         scope_parts.append(core_figures(metrics, selected_rows, prefix, label, small_rna_library(data, scope), between, data.get('assembly')))
         motif = metrics['motifs']
-        if data['assay'] == 'clip':
+        if motif['status'] != 'not_requested':
             scope_parts.append(render_motifs(motif))
+            if data.get('settings', {}).get('motif_analysis') == 'auto':
+                scope_parts.append('<p class="muted">Auto · Only libraries with GRIP/eCLIP X1 barcode evidence contribute to this search.</p>')
         scope_parts.append('<details class="rna-auxiliary"><summary>Counts, UMI and methods</summary>')
-        if data['assay'] == 'clip':
+        if motif['status'] != 'not_requested':
             scope_parts.append('<h4>Motif method</h4><p>' + esc(motif['interpretation']) + '. ' + esc(motif.get('background', '')) + '.</p>')
             if motif.get('engine') == 'HOMER' and motif.get('motifs'):
                 scope_parts.append(table(('Motif', 'HOMER log10 P (discovery score)'), [(row['motif'], number(row['homer_log10_p'], 2)) for row in motif['motifs']]))

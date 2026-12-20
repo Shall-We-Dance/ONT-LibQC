@@ -222,7 +222,7 @@ class TestSmallRNA(unittest.TestCase):
         for text in ('small_rna.tsv.gz', 'small_rna_counts.tsv', 'No full-length match in the genome',
                      'Missing resources', '<summary>Small RNA composition<small>6 of 8 recovered units'):
             self.assertIn(text, page)
-        # No organism in the title and no ping-pong panel: both were specific to one kind of library.
+        # No RepeatMasker resource means no ping-pong panel.
         for text in ('Ping-pong', 'Z10', '· dm6</', '10 nt pairs'):
             self.assertNotIn(text, page)
         self.assertNotIn('overlaps', total)
@@ -243,8 +243,7 @@ class TestSmallRNA(unittest.TestCase):
         self.assertIn('<details class="sr-more">', page)
         self.assertIn('id="small-rna">', render(json.loads(json.dumps(data)), {}, 'data', expanded=False))
         self.assertEqual(page.count('<details class="sr-detail">'), 5)
-        # A line per library shows how their length distributions differ.
-        self.assertIn('Insert length by library', page)
+        self.assertNotIn('Insert length by library', page)
         self.assertNotIn('<details class="sr-detail" open', page)
         # Each library's own detail goes into that library's card.
         detail = scope_details(data, 'lib01', 'First')
@@ -252,10 +251,75 @@ class TestSmallRNA(unittest.TestCase):
         self.assertIn('Genome placement', detail)
         self.assertEqual(scope_details(data, 'missing'), '')
 
+    def test_size_presets_and_validation(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'portal'))
+        from ont_portal.schema import RNA_LENGTHS
+        for key, (pi, si) in RNA_LENGTHS.items():
+            species = sr.MIRBASE_SPECIES.get(key)
+            actual = sr.length_sets(key, species, sr.has_pirna_pathway(key, species))
+            self.assertEqual(actual, (sr.parse_lengths(pi), sr.parse_lengths(si)), key)
+        self.assertEqual(sr.length_sets('ce11', 'cel', True), ({21}, {22, 26}))
+        self.assertEqual(sr.length_sets('dm6', 'dme', True, '24-25', '20,22'), ({24, 25}, {20, 22}))
+        for bad in ('29-23', '17', '36', '22-30', '23;rm', '20,21'):
+            with self.assertRaises(ValueError):
+                sr.length_sets('hg38', 'hsa', True, bad)
+        with self.assertRaises(ValueError):
+            sr.length_sets('TAIR10', 'ath', False, '25-29')
+
+    def test_te_overlap_is_per_copy_per_library_and_deduplicated(self):
+        plus, minus = 'T' + 'C'*23, 'A'*24
+        seqs = [plus, plus, minus, plus, minus]
+        rows = [dict(unit_id=str(i), scope_id=scope, orientation='p5_to_p7', analysis_length=24)
+                for i, scope in enumerate(('lib01', 'lib01', 'lib01', 'lib02', ''))]
+        records = [(str(i), seq, '') for i, seq in enumerate(seqs)]
+        places = {plus: ('multiple', [('chr1', x, x+24, '+') for x in (40, 140)]),
+                  minus: ('multiple', [('chr1', x-14, x+10, '-') for x in (40, 140)])}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sr, 'place', return_value=places):
+            path = Path(tmp) / 'repeats.out'
+            path.write_text('123 0 0 0 chr1 1 100 (100) + roo LTR\n123 0 0 0 chr1 101 200 (0) C roo LTR\n')
+            def run():
+                return sr.screen(rows, records, genome='g', annotation=None, assembly='dm6',
+                                 repeatmasker=path, genome_size=1.4e8)[0]
+            self.assertFalse(run()['scopes']['total']['pairs_10nt'])
+            path.write_text(path.read_text().replace(' C roo', ' + roo'))
+            data = run()
+            total = data['scopes']['total']
+            self.assertEqual((total['first_u'], total['pirna']), (3, 5))
+            self.assertEqual(total['pairs_10nt'], 1)
+            self.assertEqual(total['te_strands']['sense'], dict(units=3, first_u=3, tenth_a=0))
+            self.assertEqual(total['te_strands']['antisense'], dict(units=1, first_u=0, tenth_a=1))
+            self.assertEqual(data['scopes']['lib02']['pairs_10nt'], 0)
+            self.assertNotIn('te_strands', data['scopes']['unassigned'])
+            page = render(data, {}, 'data')
+            self.assertIn('10 nt pairs', page)
+            self.assertNotIn('Z10', page)
+            self.assertNotIn('Ping-pong signature', page)
+            path.write_text('123 0 0 0 chr1 1 45 (0) + roo LTR\n123 0 0 0 chr1 46 100 (0) + roo LTR\n')
+            self.assertFalse(run()['scopes']['total']['pairs_10nt'])
+
     def test_unavailable_screen_is_explicit(self):
         self.assertIn('no Bowtie 2 index', render({'status': 'unavailable', 'reason': 'The reference has no Bowtie 2 index.'}, {}, ''))
         # Summaries from the dm6-only prototype have no placement policy and are not re-rendered.
         self.assertEqual(render({'scopes': {'total': {'units': 1}}, 'te_overlaps': [0] * 23}, {}, ''), '')
+
+    @unittest.skipUnless(shutil.which('STARlong'), 'STARlong required')
+    def test_starlong_short_end_to_end_placement(self):
+        rng = random.Random(217)
+        genome = ''.join(rng.choices('ACGT', k=10000))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ref = root / 'toy.fa'
+            ref.write_text('>chr1\n' + genome + genome[550:650] + (genome[:30] + 'T') * 120 + '\n')
+            subprocess.run(['STARlong', '--runMode', 'genomeGenerate', '--genomeDir', tmp,
+                            '--genomeFastaFiles', str(ref), '--genomeSAindexNbases', '5',
+                            '--genomeChrBinNbits', '10', '--outFileNamePrefix', str(root / 'gen.')],
+                           check=True, stdout=subprocess.DEVNULL)
+            queries = [genome[700:718], genome[560:584], genome[:29], sr.reverse_complement(genome[900:928])]
+            found = sr.place(queries, 'STARlong', root, sr.Policy(15000, .01, sr.HIGH), 1, mapper='starlong')
+            self.assertEqual(found[queries[0]], ('unique', [('chr1', 700, 718, '+')]))
+            self.assertEqual(found[queries[1]][0], 'multiple')
+            self.assertEqual(found[queries[2]], ('too_many_loci', []))
+            self.assertEqual(found[queries[3]], ('unique', [('chr1', 900, 928, '-')]))
 
     @unittest.skipUnless(shutil.which('bowtie2-build') and shutil.which('bowtie2'), 'Bowtie 2 required')
     def test_placement_with_bowtie2(self):

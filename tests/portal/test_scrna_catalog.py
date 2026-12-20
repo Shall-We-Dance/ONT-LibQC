@@ -63,6 +63,30 @@ class ScrnaCatalogTests(unittest.TestCase):
         self.assertFalse(self.supports())
         self.assertIn('rnaseq', public_catalog(self.catalog)['references'][0]['assays'])
 
+    def test_auto_detection_needs_complete_panel_and_enabled_bowtie(self):
+        from ont_portal.scrna_job import scrna_command
+        from ont_portal.scrna_catalog import extended_barcodes
+        self.assertFalse(extended_barcodes(self.barcodes))
+        self.assertFalse(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
+        (self.barcodes / 'extra.gz').write_bytes(b'fixture')
+        with patch('ont_portal.scrna_catalog.extended_barcodes', return_value=('extra.gz',)):
+            self.assertTrue(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
+            cfg, mounts = self.build()
+            resources = cfg['scrna']
+            self.assertIn('/refs/scrna/barcodes/extra.gz', mounts.exact)
+            self.assertIn(resources['chrom_sizes'], mounts.exact)
+            for part in BT2_PARTS:
+                self.assertIn(resources['bowtie2_index'] + '.' + part + '.bt2', mounts.exact)
+            request = {'options': {'sample': 'toy'}, 'cores': 2}
+            command = scrna_command(self.root, request, resources, self.root)
+            self.assertEqual(command[2], 'sc')
+            self.assertIn('--bowtie2-index', command)
+            self.assertIn('--chrom-sizes', command)
+            self.ref['disabled_mappers'] = ['bowtie2']
+            self.assertFalse(public_catalog(self.catalog)['references'][0]['single_cell_auto'])
+            legacy, _ = self.build()
+            self.assertEqual(scrna_command(self.root, request, legacy['scrna'], self.root)[2], 'scrna')
+
     def test_allowlisted_readonly_files_and_species_aliases(self):
         (self.index / 'do-not-mount').write_text('unrelated')
         (self.barcodes / 'do-not-mount').write_text('unrelated')

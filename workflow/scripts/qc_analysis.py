@@ -1110,7 +1110,7 @@ def rna_mapping_metrics(records, denominator, mapq, mito):
                 usable_fragment_rate=len(usable) / denominator if denominator else None,
                 mitochondrial_fraction=mitochondrial / len(usable) if usable else None,
                 biological_qc_call="beta_descriptive",
-                classification_note="RNA/CLIP beta: source composition, strand orientation, splice evidence and transcript profiles are descriptive. Library-selection methods are inferred only when supported and cannot be uniquely identified from shallow reads. No PCR deduplication or IP-specific enrichment is inferred.")
+                classification_note="RNA beta: source composition, strand orientation, splice evidence and transcript profiles are descriptive. Library-selection methods are inferred only when supported and cannot be uniquely identified from shallow reads. No PCR deduplication or IP-specific enrichment is inferred.")
 
 
 def scope_qc(args, pair, profile, records, chrom_sizes, primary_names, mito, primary_sizes,
@@ -1151,7 +1151,7 @@ def scope_qc(args, pair, profile, records, chrom_sizes, primary_names, mito, pri
                       sequencing_yield_call="pass" if assigned_raw_reads >= args.minimum_raw and units >= args.minimum_units else "inconclusive_low_yield",
                       biological_qc_call="not_classified",
                       chromatin_qc_method="collision_oe_descriptive")
-    elif args.assay in {"rnaseq", "clip"}:
+    elif args.assay == "rnaseq":
         result.update(rna_mapping_metrics(records, mappable, args.mapq, mito))
         result["sequencing_yield_call"] = "pass" if assigned_raw_reads >= args.minimum_raw and units >= args.minimum_units else "inconclusive_low_yield"
     else:
@@ -1317,13 +1317,13 @@ def cmd_metrics(args):
                 out.write(f"{r['chrom']}\t{r['start']}\t{r['end']}\t{r['qname']}\t{r['mapq']}\t{r['strand']}\n")
         with gzip.open(args.pairs, "wt") as out:
             out.write("# chromatin sample; no contact pairs\n")
-    elif args.assay in {"rnaseq", "clip"}:
+    elif args.assay == "rnaseq":
         metrics = dict(common, **rna_mapping_metrics(records, mappable_units, args.mapq, mito),
                        sequencing_yield_call="pass" if raw_count >= args.minimum_raw and units >= args.minimum_units else "inconclusive_low_yield")
         with gzip.open(args.fragments, "wt") as out:
-            out.write("# RNA/CLIP: aligned-block evidence is retained in the RNA QC tables\n")
+            out.write("# RNA: aligned-block evidence is retained in the RNA QC tables\n")
         with gzip.open(args.pairs, "wt") as out:
-            out.write("# RNA/CLIP sample; no contact pairs\n")
+            out.write("# RNA sample; no contact pairs\n")
     else:
         assignment_scopes = {u: row.get("scope_id", "") for u, row in read_index_assignments(args.index_assignments).items()}
         both, passed, filtered, unique, same_fragment = microc_contacts(records, primary_sizes, args, assignment_scopes)

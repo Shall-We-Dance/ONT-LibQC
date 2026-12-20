@@ -28,7 +28,8 @@ SPECIES_COLORS = {
     "hg38": "#2a6ebb", "mm39": "#96551b", "dm6": "#b44b43", "ecoli": "#e37222", "sacCer3": "#c50084",
     "GRCz12ab": "#7d5cc6", "danRer11": "#7d5cc6", "TAIR10": "#69be28", "ce11": "#e58fb1", "ARS_UCD2": "#8a8f2a",
 }
-UNRESOLVED_RAMP = ("#212e3b", "#34414f", "#485665", "#5d6b7a", "#728191", "#8998a8", "#a0afc0")
+# Keep a larger lightness gap between ambiguous calls and the first no-match reason.
+UNRESOLVED_RAMP = ("#142235", "#306b68", "#657687", "#7b8c9d", "#91a2b3", "#a8b9ca", "#bfcfe0")
 CUSTOM_REFERENCE_COLORS = ("#1f3a93", "#9a8555", "#b56576", "#5c7f2b")
 SPECIES_STATUS_COLORS = {AMBIG: UNRESOLVED_RAMP[0], NONE: "#e2e7ec"}  # NONE: reports without reasons
 REASON_COLORS = dict(zip(REASONS, UNRESOLVED_RAMP[1:]))

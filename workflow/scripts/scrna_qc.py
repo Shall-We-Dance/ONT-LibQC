@@ -126,6 +126,23 @@ def accepted_umi(tag):
             and tag.quality and sum(ord(q) - 33 for q in tag.quality) >= 15 * len(tag.umi))
 
 
+def align_library(args, work, units, tagged, cdna):
+    # One STARlong run for the whole library: barcode-qualified cDNA as trimmed, every other insert as it is.
+    # The standard library metrics count all of them; the gene and spatial analyses use the qualified cDNA.
+    query = work / 'all.fq.gz'
+    with gzip.open(query, 'wt') as handle:
+        with gzip.open(cdna, 'rt') as source:
+            shutil.copyfileobj(source, handle)
+        for unit in units:
+            if unit.name not in tagged:
+                handle.write(f'@{unit.name}\n{unit.seq}\n+\n{unit.qual}\n')
+    bam, star_log = work / 'inserts.bam', work / 'star.json'
+    align(argparse.Namespace(fastq=query, index=args.star_index, output=bam, summary=star_log,
+                             star=args.star, samtools=args.samtools, threads=args.threads))
+    star_version = json.loads(star_log.read_text())['version']
+    return bam, star_version
+
+
 def make_queries(units, refs, wells, cdna, single_capture=False):
     groups = defaultdict(list)
     for unit in units:
@@ -274,15 +291,12 @@ def run(args):
         wells = read_well_map(args.parse_well_map, refs['parse'][2])
         cdna = work / 'cdna.fq.gz'
         scopes, tagged = make_queries(units, refs, wells, cdna, args.single_capture)
-        rows, annotation_meta, star_version, reference, families = [], None, None, None, None
+        rows, annotation_meta, families = [], None, None
+        reference = reference_provenance(args.star_index, args.gtf, args.assembly)
+        bam, star_version = align_library(args, work, units, tagged, cdna)
         if tagged:
-            reference = reference_provenance(args.star_index, args.gtf, args.assembly)
-            bam = work / 'cdna.bam'
-            star_log = work / 'star.json'
-            align(argparse.Namespace(fastq=cdna, index=args.star_index, output=bam, summary=star_log,
-                                     star=args.star, samtools=args.samtools, threads=args.threads))
-            star_version = json.loads(star_log.read_text())['version']
             alignments, chroms = rna_qc.read_alignments(bam, args.samtools)
+            alignments = {name: alignments[name] for name in tagged if name in alignments}
             annotation = rna_qc.read_annotation(args.gtf, transcript_regions=not args.rna_family_gtf)
             if not set(chroms).intersection(annotation.index):
                 raise ValueError('No shared chromosomes between STAR index and GTF')
@@ -315,9 +329,21 @@ def run(args):
             'scopes': scopes, 'metrics': metrics, 'mapq': args.mapq, 'star_version': star_version,
             'annotation': annotation_meta, 'reference': reference, 'single_capture': args.single_capture,
             'parse_well_map_sha256': scrna_resources.digest(Path(args.parse_well_map)) if wells else None,
-            'barcode_resources_sha256': scrna_resources.HASHES,
+            'barcode_resources_sha256': scrna_resources.used(args.barcodes),
+            'recognition': getattr(args, 'recognition', None),
         }
         summary['physical_library'] = physical_library_summary(adapter, work, summary['native_mgi_units'])
+        import sc_opening
+        if summary['native_mgi_units']:
+            # The standard denominator comes from adapter.json, which excludes native MGI recovery.
+            names = work / 'adapter_units.txt'
+            names.write_text(''.join(u.name + '\n' for u in units if u.scope != 'native-unindexed'))
+            filtered = work / 'adapter_units.bam'
+            subprocess.run([args.samtools, 'view', '-b', '-N', str(names), '-o', str(filtered), str(bam)], check=True)
+            bam = filtered
+        summary['library_metrics'] = sc_opening.standard_metrics(
+            work, bam, sample=args.sample, assay='rnaseq', assembly=args.assembly,
+            chrom_sizes=args.star_index / 'chrNameLength.txt', aligner='STARlong', mapq=args.mapq, samtools=args.samtools)
         rna_qc.write_tsv(result / 'barcode_gene_counts.tsv.gz', entries,
                          ['scope', 'barcode', 'gene_id', 'umis', 'exonic_umis'])
         (result / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
@@ -368,3 +394,10 @@ def add_commands(sub):
     p = sub.add_parser('prepare-scrna-barcodes', help='Fetch checksum-pinned public barcode definitions')
     p.add_argument('--out', required=True, type=Path)
     p.set_defaults(func=lambda args: scrna_resources.prepare(args.out))
+    # Sibling single-cell workflows share this entry point.
+    import scatac_qc
+    import spatial_qc
+    scatac_qc.add_commands(sub)
+    spatial_qc.add_commands(sub)
+    import sc_detect
+    sc_detect.add_commands(sub)

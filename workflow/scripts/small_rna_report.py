@@ -85,7 +85,7 @@ def length_panel(data, scopes=None, labels=None):
     picker = ''
     if len(entries) > 1:
         options = ''.join(f'<option>{escape(name)}</option>' for name, _ in entries)
-        picker = f'<select aria-label="Library for insert length by class">{options}</select>'
+        picker = f'<span class="sr-picker"><select aria-label="Library for insert length by class">{options}</select></span>'
     parts = [f'<article class="sr-length"><div class="sr-length-head"><h4>Insert length by class</h4>{picker}</div>']
     for i, (name, record) in enumerate(entries):
         lengths = {int(k): v for k, v in record['lengths'].items()}
@@ -107,42 +107,33 @@ def length_panel(data, scopes=None, labels=None):
     return ''.join(parts) + '</article>'
 
 
-def length_by_library_panel(scopes, labels, colors):
-    """Each library's length distribution as a line on one axis: a second view of how the libraries differ."""
-    order = [k for k in scopes if k not in ('total', 'unassigned') and scopes[k]['screened']]
-    if len(order) < 2:
+def strand_panel(scopes, labels):
+    assigned = [key for key, record in scopes.items() if key != 'total' and 'te_strands' in record]
+    if not assigned:
         return ''
-    series = []
-    for key in [*order, 'total']:
+    rows = []
+    for key in assigned + (['total'] if len(assigned) > 1 else []):
         data = scopes[key]
-        totals = {int(k): sum(v.values()) for k, v in data['lengths'].items()}
-        series.append((key, [100 * totals.get(i, 0) / data['screened'] for i in range(18, 36)]))
-    ticks = nice_ticks(math.ceil(max(max(values) for _, values in series)))
-    peak = ticks[-1]
-    x = lambda i: 50 + (i + .5) * 500 / 18
-    y = lambda v: 203 - 178 * v / peak
-    svg = ['<svg viewBox="0 0 570 252" role="img" aria-label="Insert length distribution of each library">',
-           '<title>Insert length distribution of each library</title>']
-    for tick in ticks:
-        svg.append(f'<path d="M50 {y(tick)}h500" stroke="#dce4ee"/><text x="44" y="{y(tick)+4}" text-anchor="end">{tick}%</text>')
-    for i in range(18):
-        svg.append(f'<text x="{x(i)}" y="220" text-anchor="middle">{i+18}</text>')
-    many = len(order) > 8  # past eight libraries a colour no longer identifies one
-    for key, values in series:
-        name = 'Total' if key == 'total' else labels.get(key) or key
-        points = ' '.join(f'{x(i):.2f},{y(v):.2f}' for i, v in enumerate(values))
-        if key == 'total':
-            style = 'stroke="#34414f" stroke-width="1.6" stroke-dasharray="5 4"'
-        elif many:
-            style = 'stroke="#728191" stroke-width="1.1" stroke-opacity=".6"'
-        else:
-            style = f'stroke="{colors.get(key, "#728191")}" stroke-width="2"'
-        svg.append(f'<polyline points="{points}" fill="none" stroke-linejoin="round" {style}><title>{escape(name)}</title></polyline>')
-    svg.append('<text x="300" y="245" text-anchor="middle">Insert length (nt)</text></svg>')
-    key = '' if many else ''.join(f'<span><i style="background:{colors.get(k, "#728191")}"></i>{escape(labels.get(k) or k)}</span>' for k in order)
-    key += '<span><i class="sr-dash"></i>Total</span>'
-    return ('<article><h4>Insert length by library</h4><p>Share of each library’s screened units at each length</p>'
-            + ''.join(svg) + '<div class="sr-key">' + key + '</div></article>')
+        row = ['Assigned total' if key == 'total' else labels.get(key) or key]
+        for strand in ('sense', 'antisense'):
+            stats = data['te_strands'][strand]
+            n = stats['units']
+            row.extend((f'{n:,}', rate(stats['first_u'], n), rate(stats['tenth_a'], n)))
+        rows.append((*row, f'{data["pairs_10nt"]:,}'))
+    headers = ('Library', 'Sense', '1U', '10A', 'Antisense', '1U', '10A', '10 nt pairs')
+    return ('<article class="sr-wide sr-strands"><h4>TE-derived piRNA candidates</h4>'
+            '<p>1U and 10A are calculated separately for each strand. Pairs count distinct sequences '
+            'with a 10 nt 5′ overlap on opposite strands of the same TE copy within one library.</p>'
+            + table(headers, rows) + '</article>')
+
+
+def size_label(lengths, key):
+    values = lengths.get(key)
+    if not values:
+        return 'off'
+    if not lengths.get('discrete') or len(values) == values[-1] - values[0] + 1:
+        return f'{values[0]}–{values[-1]} nt' if values[0] != values[-1] else f'{values[0]} nt'
+    return ', '.join(map(str, values)) + ' nt'
 
 
 def peak_length(data):
@@ -238,11 +229,11 @@ def scope_details(data, scope, label=None):
 def methods(data, prefix):
     pirna = data.get('pirna_pathway', True)
     lengths = data['lengths']
+    mapper = 'STARlong' if data.get('placement_policy', {}).get('mapper') == 'starlong' else 'Bowtie 2'
     total = data['scopes']['total']
     def span(key):
-        lo, hi = lengths[key]
-        return f'{lo}–{hi} nt'
-    repeats = f'Repeat matches of {span("siRNA_like")} are siRNA-like.'
+        return size_label(lengths, key)
+    repeats = f'Repeat matches of {span("siRNA_like")} are siRNA-like.' if lengths['siRNA_like'] else ''
     if pirna:
         repeats += f' Those of {span("piRNA_candidate")} are piRNA candidates.'
     return ''.join([
@@ -251,7 +242,7 @@ def methods(data, prefix):
         f'<p>Each {span("window")} insert counts once. '
         + ('We check miRBase for mature miRNAs and close variants first. Then we match the remaining inserts '
            if data.get('mature_sequences') else 'We match inserts ')
-        + f'to {escape(data["assembly"])}. '
+        + f'to {escape(data["assembly"])} with {mapper}. '
         + (repeats if data['resources'].get('repeatmasker_sha256') else '') + '</p>',
         f'<p><a href="{escape(prefix)}/small_rna_counts.tsv">Library counts &amp; RPM</a> · '
         f'<a href="{escape(prefix)}/small_rna.tsv.gz">Insert classes</a></p>'])
@@ -279,7 +270,9 @@ def render(data, labels, prefix, colors=None, expanded=True):
              ('Mature miRNA (exact + variant)', rate(mir, total['screened']), f'{mir:,} / {total["screened"]:,}')]
     if pirna:
         stats.append(('piRNA candidates', rate(pi, total['screened']), f'{pi:,} / {total["screened"]:,}'))
-    else:
+        stats.append(('1U bias · piRNA', rate(total['first_u'], pi),
+                      f'{total["first_u"]:,} / {pi:,} start with U' if pi else 'No piRNA candidates'))
+    elif data['lengths'].get('siRNA_like'):
         si = counts.get('siRNA-like', 0)
         stats.append(('siRNA-like (repeat)', rate(si, total['screened']), f'{si:,} / {total["screened"]:,}'))
     cards = ''.join(f'<div><span>{label}</span><strong>{value}</strong> {detail}</div>' for label, value, detail in stats)
@@ -287,16 +280,21 @@ def render(data, labels, prefix, colors=None, expanded=True):
     warning = (f'<p class="note"><strong>Missing resources:</strong> {escape(", ".join(missing))}. '
                'The matching classes cannot be assigned, so these units fall into other classes.</p>') if missing else ''
     warning += ''.join(f'<p class="note"><strong>Check resources:</strong> {escape(text)}</p>' for text in data.get('warnings', ()))
+    sizes = data['lengths']
     summary = (f'<summary>Small RNA composition<small>{total["screened"]:,} of {total["units"]:,} recovered units screened at 18–35 nt '
-               f'({rate(total["screened"], total["units"])})</small></summary>')
+               f'({rate(total["screened"], total["units"])})</small>'
+               f'<span class="sr-limits"><span>piRNA <b>{size_label(sizes, "piRNA_candidate")}</b></span>'
+               f'<span>siRNA <b>{size_label(sizes, "siRNA_like")}</b></span></span></summary>')
     compare_note = ('1U and 10A use piRNA candidates and units in annotated piRNA genes. Antisense uses candidates on repeats. '
                     if pirna else
                     'This organism has no piRNA pathway, so repeat-derived units are siRNA-like. Antisense uses siRNA-like units on repeats. ')
+    if not pirna and not data['lengths'].get('siRNA_like'):
+        compare_note = 'Both small RNA size filters are off. '
     compare_note += ('Mature miRNA counts exact and variant matches to mature sequences; the family distribution above also '
                      'counts other units inside miRNA genes.')
     parts = [opening, summary, f'<div class="sr-cards">{cards}</div>', warning,
              '<div class="sr-grid">', composition_panel(scopes, labels, colors), length_panel(total, scopes, labels),
-             length_by_library_panel(scopes, labels, colors or {}), '</div>',
+             strand_panel(scopes, labels), '</div>',
              ]
     parts += ['<details class="sr-more"><summary>Small RNA details</summary>',
              fold('Library comparison', comparisons({k: v for k, v in scopes.items() if k != 'unassigned'}, labels, pirna)

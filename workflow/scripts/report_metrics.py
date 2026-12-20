@@ -255,7 +255,7 @@ def metric_light_class(key, value, ranges):
 
 def assay_reference_ranges(cfg, assay):
     ranges = merged_reference_ranges(cfg)
-    if assay in {"rnaseq", "clip"}:
+    if assay == "rnaseq":
         for key in ("primary_mapping_rate", "usable_fragment_rate", "mitochondrial_fraction"):
             if key not in cfg.get("qc_reference_ranges", {}):
                 ranges[key] = None
@@ -295,7 +295,7 @@ def summary_overview_svg(metrics, ranges, assay_ranges=None):
             svg.append(f"<rect x='18' y='{y-23}' width='{width-36}' height='{row_h}' rx='8' fill='white'/>")
         svg.extend([
             f"<text x='30' y='{y+5}' font-size='14' font-weight='700' fill='#18324A'>{html.escape(metric['sample'])}</text>",
-            f"<text x='{130+sample_extra}' y='{y+5}' font-size='12' fill='#607080'>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq · beta','clip':'CLIP-seq · beta'}.get(metric['assay'],metric['assay']))}</text>",
+            f"<text x='{130+sample_extra}' y='{y+5}' font-size='12' fill='#607080'>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA · beta'}.get(metric['assay'],metric['assay']))}</text>",
         ])
         for _, x, key in columns[2:]:
             value = metric.get(key)

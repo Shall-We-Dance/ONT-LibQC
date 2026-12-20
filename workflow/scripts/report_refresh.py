@@ -146,7 +146,7 @@ def refresh_profile_layout(root, sample, text):
         if any(not path.is_file() for path in required):
             return replace_ranges(text, composition)
     rna_path = root/'data/rna'/sample/'summary.json'
-    rna = json.loads(rna_path.read_text()) if metric.get('assay') in {'rnaseq', 'clip'} and rna_path.is_file() else None
+    rna = json.loads(rna_path.read_text()) if metric.get('assay') == 'rnaseq' and rna_path.is_file() else None
     for sid in ids[1:]:
         refresh_gene_profile_color(root/'assets'/f'{sample}.{sid}.TSS_TES.svg', sid)
     scope_html = {}

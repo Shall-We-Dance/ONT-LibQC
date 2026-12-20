@@ -7,7 +7,7 @@ from report_library_structure import library_structure_html
 
 class GripStructureTests(unittest.TestCase):
     def setUp(self):
-        self.metric = {'assay':'clip', 'library_units':200, 'sub_libraries':[
+        self.metric = {'assay':'rnaseq', 'library_units':200, 'sub_libraries':[
             {'scope_id':'lib01', 'scope_name':'A', 'i5':'AAAA', 'i7':'CCCC', 'library_units':100},
             {'scope_id':'lib02', 'scope_name':'B', 'i5':'AAAA', 'i7':'GGGG', 'library_units':100}]}
         self.rna = {'preparation':{'mode':'auto_grip', 'auto_grip':{'scope_evidence':{
@@ -30,9 +30,7 @@ class GripStructureTests(unittest.TestCase):
         rna=copy.deepcopy(self.rna)
         for scope in rna['preparation']['auto_grip']['scope_evidence'].values():scope['supported']=False
         for scope in rna['scopes'].values():scope['umi']['auto_grip_p7_complete_units']=0
-        self.assertEqual(self.render(rna=rna).count('grip-umi expected'),3)
-        self.assertNotIn('grip-umi detected',self.render(rna=rna))
-        self.assertNotIn('grip-umi',self.render(metric=dict(self.metric,assay='rnaseq'),rna=rna))
+        self.assertNotIn('grip-umi',self.render(rna=rna))
     def test_configured_umi_takes_precedence(self):
         metric=dict(self.metric,library_structure={'mode':'custom','umis':[{'position':'after_insert','length':12}]})
         page=self.render(metric=metric)

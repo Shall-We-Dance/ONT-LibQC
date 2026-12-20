@@ -86,7 +86,7 @@ def identity_panel_html(metric, pairing, pairs, unit_rows=None, *, show_support_
     stacked = ' identity-stacked' if len(pair_rows) > 8 else ''
     return (f"<div class='identity-panel{stacked}'><section class='identity-card'><h3>Library identity</h3><div class='identity-grid'>"
             f"<div class='identity-item'><small>Reference assembly</small><strong>{html.escape(str(metric.get('reference_assembly','unspecified')))}</strong></div>"
-            f"<div class='identity-item'><small>Assay</small><strong>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq','clip':'CLIP-seq'}.get(metric.get('assay'),str(metric.get('assay','unknown'))))}</strong></div>"
+            f"<div class='identity-item'><small>Assay</small><strong>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA'}.get(metric.get('assay'),str(metric.get('assay','unknown'))))}</strong></div>"
             f"<div class='identity-item'><small>Library mode</small><span class='{mode_class}'>{html.escape(mode_label)}</span></div>"
             f"<div class='identity-item'><small>Top-pair percentage</small><strong>{html.escape(top_text)}</strong></div></div>"
             f"<div class='cutoff-note'>{note}{classification}</div></section>"
@@ -346,7 +346,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
                                                    full_library_assets=full_library_assets,
                                                    mitochondrial_html=""))
     rna_summary = None
-    if metric['assay'] in {'rnaseq', 'clip'}:
+    if metric['assay'] == 'rnaseq':
         rna_summary_path = out / "qc/rna" / sample / "summary.json"
         if rna_summary_path.exists():
             rna_summary = json.loads(rna_summary_path.read_text())
@@ -388,7 +388,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     if metric["assay"]=="chromatin":
         type_specific_keys=[*COLLISION_ROWS,"collision_contributing_molecules","usable_fragments","usable_fragment_rate","mitochondrial_fraction"]
         type_specific_title="Chromatin QC"
-    elif metric["assay"] in {"rnaseq", "clip"}:
+    elif metric["assay"] == "rnaseq":
         type_specific_keys=["usable_fragments","usable_fragment_rate","mitochondrial_fraction"]
         type_specific_title="RNA alignment QC · beta"
     else:
@@ -410,7 +410,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
         species_html = render_species(json.loads(species_file.read_text()),
                                       {s['scope_id']: s.get('scope_name', s['scope_id']) for s in scopes[1:]})
     rna_html = ""
-    if metric['assay'] in {'rnaseq', 'clip'}:
+    if metric['assay'] == 'rnaseq':
         from rna_report import render_rna_section
         rna_html = render_rna_section(out / "qc/rna" / sample / "summary.json", f"../qc/rna/{sample}",
                                       scope_labels={s['scope_id']: s.get('scope_name', s['scope_id']) for s in scopes})
@@ -421,7 +421,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
                 funnel_details + "</section>")
     report=f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{sample} · ONT-LibQC</title>{favicon("assets/ont-libqc-mark.svg")}<style id="report-base-style">{REPORT_CSS}</style></head><body>
 {brand_bar("assets/ont-libqc-mark.svg")}
-<header class='report-hero'><h1 class='sample-name'>{html.escape(sample)}</h1><div class='hero-meta'><span>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA-seq · beta','clip':'CLIP-seq · beta'}.get(metric['assay'],metric['assay']))}</span><span>{html.escape(report_assembly)}</span><span>{metric['raw_reads']:,} raw molecules</span><span class="report-version" title="Report release and original analysis date">{html.escape(definition_label)}</span></div></header>
+<header class='report-hero'><h1 class='sample-name'>{html.escape(sample)}</h1><div class='hero-meta'><span>{html.escape({'chromatin':'Chromatin','microc':'Micro-C','rnaseq':'RNA · beta'}.get(metric['assay'],metric['assay']))}</span><span>{html.escape(report_assembly)}</span><span>{metric['raw_reads']:,} raw molecules</span><span class="report-version" title="Report release and original analysis date">{html.escape(definition_label)}</span></div></header>
 <nav class='report-nav' aria-label='Report sections'>{"<a href='#species-composition'>Species</a>" if species_html else ""}<a href='#sequencing'>Sequencing</a><a href='#library-shape'>Library quality</a><a href='#profiles'>{"Size &amp; Micro-C QC" if microc else "Size profiles" if rna_html else "Size &amp; profiles"}</a>{microc_nav}{"<a href='#rna-qc'>RNA QC · beta</a>" if rna_html else ""}{"" if rna_html else "<a href='#assay-qc'>Assay metrics</a>"}{"<a href='#custom-regions'>Custom regions</a>" if custom_html else ""}<a href='#contamination'>Contamination</a>{"<a href='#spike-screen'>Spike-in screen</a>" if spike_section else ''}<a href='../summary/index.html'>All samples</a></nav>
 {low_data}{top}
 {mixture_html}
@@ -484,7 +484,7 @@ def write_report_summary(metrics, cfg, out, prior_provenance, report_params):
     ranges = merged_reference_ranges(cfg)
     summary_plot=out/"plots"/"summary"/"all_samples_qc.svg"; summary_plot.write_text(summary_overview_svg(metrics,ranges,{m["assay"]: assay_reference_ranges(cfg,m["assay"]) for m in metrics}))
     rows=''.join(f"<tr><td><a href='../reports/{m['sample']}.html'>{html.escape(m['sample'])}</a></td><td>{html.escape(m['assay'])}</td><td>{html.escape(str(m.get('reference_assembly','')))}</td><td>{m['raw_reads']:,}</td><td>{display_value('mean_read_q',m.get('mean_read_q'),ranges)}</td><td>{display_value('complete_read_rate',m.get('complete_read_rate'),ranges)}</td><td>{display_value('raw_n50_bp',m.get('raw_n50_bp'),ranges)}</td><td>{display_value('insert_median_bp',m.get('insert_median_bp'),ranges)}</td><td>{display_value('primary_mapping_rate',m.get('primary_mapping_rate'),ranges)}</td><td>{display_value('adapter_dimer_rate',m.get('adapter_dimer_rate'),ranges)}</td></tr>" for m in metrics)
-    index=f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Library reports · ONT-LibQC</title>{favicon('../reports/assets/ont-libqc-mark.svg')}<style id="report-base-style">{REPORT_CSS}</style></head><body>{brand_bar('../reports/assets/ont-libqc-mark.svg', 'Library reports')}<header class='report-hero'><h1>Library reports</h1><p>Sequencing and library quality across samples.</p></header><div class='note'>Open a sample for its complete report, including Chromatin, Micro-C or RNA/CLIP beta metrics.</div><img class='summary-plot' src='../plots/summary/all_samples_qc.svg' alt='All samples technical QC summary'><div class='table-scroll' tabindex='0'><table><tr><th>Sample</th><th>Assay</th><th>Assembly</th><th>Raw reads</th><th>Mean Q</th><th>Complete</th><th>Raw N50</th><th>Insert median</th><th>Mapping</th><th>Adapter dimer</th></tr>{rows}</table></div><p><a href='qc_metrics.tsv'>Download total-library TSV</a> · <a href='sublibrary_qc_metrics.tsv'>Download sublibrary TSV</a></p>{REPORT_TOOLTIP_SCRIPT}</body></html>"""
+    index=f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Library reports · ONT-LibQC</title>{favicon('../reports/assets/ont-libqc-mark.svg')}<style id="report-base-style">{REPORT_CSS}</style></head><body>{brand_bar('../reports/assets/ont-libqc-mark.svg', 'Library reports')}<header class='report-hero'><h1>Library reports</h1><p>Sequencing and library quality across samples.</p></header><div class='note'>Open a sample for its complete report, including Chromatin, Micro-C or RNA beta metrics.</div><img class='summary-plot' src='../plots/summary/all_samples_qc.svg' alt='All samples technical QC summary'><div class='table-scroll' tabindex='0'><table><tr><th>Sample</th><th>Assay</th><th>Assembly</th><th>Raw reads</th><th>Mean Q</th><th>Complete</th><th>Raw N50</th><th>Insert median</th><th>Mapping</th><th>Adapter dimer</th></tr>{rows}</table></div><p><a href='qc_metrics.tsv'>Download total-library TSV</a> · <a href='sublibrary_qc_metrics.tsv'>Download sublibrary TSV</a></p>{REPORT_TOOLTIP_SCRIPT}</body></html>"""
     (out/"summary"/"index.html").write_text(index)
     json_dump({"created_utc": prior_provenance.get("created_utc") or datetime.datetime.now(datetime.timezone.utc).isoformat(),
                "report_generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),

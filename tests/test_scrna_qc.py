@@ -3,6 +3,8 @@ import random
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from collections import Counter
 from pathlib import Path
 
@@ -10,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'workflow' / 'scrip
 from library_sequences import rc
 from scrna_chemistry import (C4, C4_COMPACT, MGI_R1_END, MGI_R2_START, PARSE, SMART_HANDLE, TENX,
                              TENX_TSO, Unit, detect, extract, native_mgi_units, round_match, trim_smart_handle)
-from scrna_qc import load_units, make_queries, molecule_summary, read_well_map
+from scrna_qc import align_library, load_units, make_queries, molecule_summary, read_well_map
 from scrna_report import render
 
 rng = random.Random(17)
@@ -178,6 +180,40 @@ class TestChemistry(unittest.TestCase):
             self.assertIn('<span class="rna-beta">Beta</span>', page)
             self.assertIn('Molecule counting requires a confirmed sample or capture', page)
             self.assertNotIn('Barcode combinations with a UMI', page)
+
+
+class StandardOpeningTests(unittest.TestCase):
+    def test_scrna_uses_standard_navigation_cards_tables_and_export(self):
+        from sc_fixtures import library_metrics
+        from report_provenance import capture_analysis
+        summary = dict(sample='Test <A>', assembly='dm6', scopes={}, metrics={},
+                       analysis_provenance=capture_analysis(),
+                       library_metrics=library_metrics(assay='rnaseq', family='truseq'))
+        page = render(summary)
+        markers = ["<h1 class='sample-name'>Test &lt;A&gt;", '<span>scRNA-seq · Beta</span>',
+                   "<nav class='report-nav'", "<div class='traffic-grid", '<h2>Sublibrary composition</h2>',
+                   "id='sequencing'><h2>ONT sequencing", "id='library-shape'><h2>Library quality",
+                   "id='library-key-metrics'", 'id="chemistry"', 'id="report-export-script"']
+        offsets = [page.index(mark) for mark in markers]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn('<dl class="sc-overview">', page)
+        self.assertEqual(page.count('<h2>Library quality</h2>'), 1)
+
+    def test_alignment_includes_other_inserts_without_duplicating_trimmed_cdna(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            cdna = work / 'cdna.fq.gz'
+            with gzip.open(cdna, 'wt') as stream:
+                stream.write('@tagged\nAC\n+\nII\n')
+            args = SimpleNamespace(star_index=work, star='STARlong', samtools='samtools', threads=1)
+            units = [SimpleNamespace(name=n, seq='TTTC', qual='IIII') for n in ('tagged', 'other')]
+            with patch('scrna_qc.align') as run:
+                (work / 'star.json').write_text('{"version":"test"}')
+                _, version = align_library(args, work, units, {'tagged': {}}, cdna)
+                run.assert_called_once()
+                self.assertEqual(version, 'test')
+                with gzip.open(run.call_args.args[0].fastq, 'rt') as handle:
+                    self.assertEqual(handle.read().splitlines(), ['@tagged','AC','+','II','@other','TTTC','+','IIII'])
 
 
 if __name__ == '__main__':

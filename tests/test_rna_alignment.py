@@ -52,7 +52,7 @@ class RNAAlignmentTests(unittest.TestCase):
         self.assertIsNone(assay_reference_ranges({}, 'rnaseq')['primary_mapping_rate'])
         self.assertIsNotNone(assay_reference_ranges({}, 'chromatin')['primary_mapping_rate'])
         explicit = {'qc_reference_ranges': {'primary_mapping_rate': {'min': .4}}}
-        self.assertEqual(assay_reference_ranges(explicit, 'clip')['primary_mapping_rate']['min'], .4)
+        self.assertEqual(assay_reference_ranges(explicit, 'rnaseq')['primary_mapping_rate']['min'], .4)
 
 
 if __name__ == '__main__':

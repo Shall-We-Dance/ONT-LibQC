@@ -14,7 +14,7 @@ rule align:
     log:
         f"{OUT}/logs/alignment/{{sample}}.log"
     threads:
-        lambda wc: min(4, int(PARAMS.get("alignment_threads", 4))) if assay(wc.sample) in {"rnaseq", "clip"} else int(PARAMS.get("alignment_threads", 4))
+        lambda wc: min(4, int(PARAMS.get("alignment_threads", 4))) if assay(wc.sample) == "rnaseq" else int(PARAMS.get("alignment_threads", 4))
     params:
         python=PYTHON,
         starlong=STARLONG,

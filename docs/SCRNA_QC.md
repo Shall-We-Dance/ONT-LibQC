@@ -1,6 +1,6 @@
 # Shallow single-cell RNA QC (Beta)
 
-The scRNA workflow takes a shallow ONT FASTQ from a finished sequencing library. It identifies supported assay layouts from their barcode positions and adjacent sequences, then measures the yield of gene-assigned molecules. In the portal, add your FASTQ, choose a prepared reference genome and select **scRNA-seq (Beta)** under **Library assay**. Each FASTQ produces its own report. Expected cell recovery and paired short-read data are optional experimental context.
+The scRNA workflow takes a shallow ONT FASTQ from a finished sequencing library. It identifies supported assay layouts from their barcode positions and adjacent sequences, then measures the yield of gene-assigned molecules. In the portal, add your FASTQ, choose a prepared reference genome and select **Single cell (Beta)** under **Library assay**. Each FASTQ produces its own report. Expected cell recovery and paired short-read data are optional experimental context.
 
 ## Run a sample
 
@@ -24,7 +24,7 @@ The standard adapter reconstruction recovers both ONT orientations, splits conca
 
 | Candidate | Barcode evidence at its expected end | Independent structural evidence |
 | --- | --- | --- |
-| 10x Chromium 3′ v2, v3/v3.1 or v4 | Read 1 starts with a 16-base barcode from the corresponding on-list | A 10- or 12-base UMI followed by poly(T) |
+| 10x Chromium 3′ v2, v3/v3.1, v4 or Multiome Gene Expression | Read 1 starts with a 16-base barcode from the corresponding on-list | A 10- or 12-base UMI followed by poly(T) |
 | 10x Chromium 5′ v1/v2 or v3 | Read 1 starts with the corresponding 16-base barcode | A 10- or 12-base UMI followed by a template-switch sequence |
 | MGI DNBelab C4 | Two 10-base barcode rounds, each in the C4 on-list | Linked layout with three intervening or flanking motifs, or the contiguous two-barcode layout, followed by a 10-base UMI and poly(T) |
 | Parse Evercode WT, 58-base layout | Read 2 carries a 10-base UMI and three 8-base on-list barcodes at offsets 10, 30 and 50 | Two recurrent 12-base linkers between the rounds |
@@ -32,6 +32,8 @@ The standard adapter reconstruction recovers both ONT orientations, splits conca
 10x 3′ and 5′ chemistries with a shared barcode list are distinguished by the sequence after the UMI. For Parse, the detector learns the two linkers only from units matching all three barcode lists exactly. Each linker must recur in at least 60% of those independent reads. Both random-primed and poly(T)-primed inserts are eligible. The report names only the layout supported by the evidence. Additional kits can be introduced with a sourced geometry, barcode list and positive and negative controls. [10x library structures](https://kb.10xgenomics.com/s/article/360000939852-What-is-the-difference-between-Single-Cell-3-and-5-Gene-Expression-libraries) · [MGI C4 barcode definitions](https://github.com/MGI-tech-bioinformatics/DNBelab_C_Series_scRNA-analysis-software/blob/2b5c226c189ae24c1dc3ebab242e8cdd65a112f9/config/DNBelabC4_scRNA_readStructure.json) · [MGI read structures](https://mgi-tech-bioinformatics.github.io/DNBelab_C_Series_HT_scRNA-analysis-software/Document/site/en/doc/parameter/scRNA.html) · [Parse Read 2 layout and on-list](https://caltech-bioinformatics-resource-center.github.io/Tutorials/pages/technologies/parse.html).
 
 Each physical library is evaluated independently. A call requires complete barcode and anchor evidence in at least 10 independent raw reads, at least 3 different barcode combinations and at least 5% of the raw reads represented by eligible units in that scope. Exact barcode matches at the expected end must occur at least three times as often as at the opposite end. The report keeps the exact and structure-supported counts for every candidate. Multiple qualifying layouts yield a mixed or ambiguous call. Insufficient or unresolved evidence leaves the scope unassigned. These thresholds govern assay recognition, not cell calling.
+
+The 10x barcode lists share entries by chance: about a tenth of the 3′ v2 barcodes are also 3′ v3 barcodes. Each unit therefore counts for one layout only, the one that explains the most reads, and a 10x list must hold the barcode of at least 25% of the units with its layout. Two layouts that explain the same units stay ambiguous. The Multiome Gene Expression list is installed by `prepare-sc-barcodes`; without it the report lists that kit as not installed. To recognise scRNA-seq, scATAC-seq and spatial libraries with one command, see [Recognising single-cell and spatial libraries](SC_RECOGNITION.md).
 
 ## Read and molecule accounting
 
@@ -47,7 +49,9 @@ For Parse, one well may have different first-round barcodes for poly(T) and rand
 
 ## Outputs
 
-**Library identity** lists the reference assembly, assay, library mode and physical sample indexes. The top-pair percentage is the share of index-informative units supporting the most frequent pair. **Sublibrary composition** uses all reconstructed library units, including dimers, and shows the share assigned to each library. Ambiguous and unassigned indexes appear separately when present. Native unindexed units appear as their own group.
+The report opens with the same status cards, composition panels (when available), **ONT sequencing** and **Library quality** tables as the other QC reports. STARlong aligns trimmed cDNA for qualified units and the original insert for other non-dimer units. The opening uses all adapter-reconstructed mappable units. The RNA alignment, gene and UMI sections use only qualified cDNA. Additional native MGI units enter barcode analysis separately.
+
+**Library identity** lists the reference assembly, assay, library mode and physical sample indexes. The top-pair percentage is the share of index-informative units supporting the most frequent pair. **Sublibrary composition** uses all reconstructed library units, including dimers, and shows the share assigned to each library. Ambiguous and unassigned indexes appear separately when present. Native unindexed units appear separately in chemistry detection.
 
 Use **Edit names** beside Sublibrary composition or Physical indexes to label an assigned library. The report shows each name alongside its stable library ID. The v1 preview saves names with the shared report. Offline reports save names in the current browser. Expand **Unresolved indexes** to see units with an unassigned or ambiguous index. These units still count toward the whole-library denominator.
 
@@ -79,3 +83,5 @@ Use `--rna-family-gtf` for a same-assembly annotation with explicit gene biotype
 | `barcode_gene_counts.tsv.gz` | Sparse long-format matrix with physical library, barcode, gene ID, inclusive UMIs and exonic UMIs |
 
 `--keep-work` also retains the private reconstruction tables, trimmed cDNA FASTQ and BAM. The reporting directory is published only after all steps succeed. Use a fresh output path for each run.
+
+See [Single cell (Beta)](SC_RECOGNITION.md) for automatic recognition of scRNA-seq, scATAC-seq and spatial transcriptomics.

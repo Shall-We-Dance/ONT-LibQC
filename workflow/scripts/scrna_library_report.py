@@ -19,7 +19,7 @@ def library_identity(summary):
                                              for scope, indexes in sorted(saved.items())]
     else:
         pairs = pairing.get('pairs', [])
-    metric = dict(library, reference_assembly=summary.get('assembly', 'unspecified'), assay='scRNA-seq')
+    metric = dict(library, reference_assembly=summary.get('assembly', 'unspecified'), assay=summary.get('assay_label', 'scRNA-seq'))
     if pairs and not metric.get('sub_libraries'):
         metric['sub_libraries'] = [{'scope_id': p['scope_id']} for p in pairs]
     return identity_panel_html(metric, pairing, pairs, show_support_counts=True)

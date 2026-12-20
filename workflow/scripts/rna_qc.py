@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RNA/CLIP QC for adapter-bounded ONT inserts from completed NGS libraries.
+"""RNA QC for adapter-bounded ONT inserts from completed NGS libraries.
 
 Input BAM and FASTQ must retain original ONT read orientation. Physical strand
 is restored from the adapter table. All intervals are zero-based, half-open.
@@ -16,7 +16,6 @@ import html
 import itertools
 import json
 import math
-import random
 import re
 import statistics
 import subprocess
@@ -38,7 +37,7 @@ LIMITATIONS = [
     'Physical strand is the adapter-defined P5-to-P7 strand, interpreted relative to nonconflicting gene annotation.',
     'Selection chemistry, kit, cell type, RNA integrity and DNA contamination cannot be uniquely determined from these observations.',
     'Coordinate collisions and observed UMI groups are not calibrated PCR-duplicate rates or library-complexity estimates; ONT errors and UMI collisions remain possible.',
-    'HOMER CLIP motifs describe enrichment against dinucleotide-preserving shuffled inserts, not IP/input specificity; identical sequences are counted once for motif discovery.',
+    'HOMER motifs describe enrichment against dinucleotide-preserving shuffled inserts, not IP/input specificity; identical sequences are counted once for motif discovery.',
     'RNA/repeat enrichment, intronic signal and uneven coverage can reflect target biology. No universal pass/fail thresholds are applied.',
 ]
 
@@ -651,7 +650,7 @@ def summarize_gene_profiles(counts, min_gene_units=10, min_bias_genes=20):
     return output
 
 
-def summarize_scope(scope_id, rows, vectors, annotation, sequences, assay, min_gene_units=10, min_bias_genes=20, min_motif_units=100):
+def summarize_scope(scope_id, rows, vectors, annotation, sequences, run_motifs, min_gene_units=10, min_bias_genes=20, min_motif_units=100):
     total = len(rows)
     mapping = collections.Counter(row['mapping_status'] for row in rows)
     mapped = sum(row['mapped'] for row in rows)
@@ -674,7 +673,7 @@ def summarize_scope(scope_id, rows, vectors, annotation, sequences, assay, min_g
     exact = collections.Counter((row['coordinate_key'], row['umi_sequence']) for row in umi_rows)
     rarefaction = [{'assigned_units': draw, 'expected_detected_genes': expected_detected(list(gene_counts.values()), draw)} for draw in sorted({0, assigned, *[int(assigned * i / 10) for i in range(1, 10)]})]
     profiles = summarize_profiles(rows, vectors, min_gene_units, min_bias_genes)
-    motifs = discover_motifs([(row['unit_id'], sequences[row['unit_id']]) for row in rows if row['unit_id'] in sequences], min_motif_units) if assay == 'clip' else {'status': 'not_requested', 'motifs': []}
+    motifs = discover_motifs([(row['unit_id'], sequences[row['unit_id']]) for row in rows if row['unit_id'] in sequences], min_motif_units) if run_motifs else {'status': 'not_requested', 'motifs': []}
     interval = wilson_interval(strands['sense'], informed)
     observations = []
     if informed >= 100:
@@ -859,7 +858,12 @@ def reference_source_comparison(rows, assembly):
 def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='samtools', mapq=10,
                  mitochondrial=('chrM', 'MT'), index_assignments=None, min_gene_units=10, min_bias_genes=20, min_motif_units=100, assembly='', preparation_json=None, preparation_tsv=None, source_assignments=None, source_summary=None,
                  small_rna='auto', small_rna_genome=None, bowtie2='bowtie2', repeatmasker=None, mirbase=None,
-                 mirbase_species=None, threads=4, random_match_rate=0.01, small_rna_pirna=None, species_calls=None):
+                 mirbase_species=None, threads=4, random_match_rate=0.01, small_rna_pirna=None, species_calls=None, pirna_lengths=None, sirna_lengths=None,
+                 motif_analysis='auto', small_rna_mapper='bowtie2', starlong='STARlong'):
+    if assay != 'rnaseq':
+        raise ValueError('RNA QC requires assay rnaseq')
+    if motif_analysis not in ('auto', 'on', 'off'):
+        raise ValueError('motif_analysis must be auto, on or off')
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     preparation = json.loads(Path(preparation_json).read_text()) if preparation_json else None
@@ -916,10 +920,17 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
                         strand_evidence='unknown', excluded_from_gene_qc_reason='rRNA_source_panel')
                     row['family_evidence'] = sorted(set(row['family_evidence']) | {'independent_rRNA_panel'})
                     vectors.pop(name, None)
-    # Annotated ribosomal genes also do not define ordinary transcript-body or CLIP motif profiles.
+    # Annotated ribosomal genes also do not define ordinary transcript-body or motif profiles.
     for row in rows:
         if row['family'] in ('rRNA', 'mt-rRNA'):
             vectors.pop(row['unit_id'], None)
+    # In a mixed pool the total must use the same eligible libraries as the individual searches.
+    grip = (preparation or {}).get('auto_grip') or {}
+    motif_scopes = set()
+    if motif_analysis == 'on':
+        motif_scopes = {row['scope_id'] or 'unassigned' for row in rows}
+    elif motif_analysis == 'auto' and (preparation or {}).get('mode') == 'auto_grip' and not grip.get('bypass_reason'):
+        motif_scopes = {scope for scope, evidence in grip.get('scope_evidence', {}).items() if evidence.get('supported')}
     sequences, seen_fastq, terminal_a = {}, set(), {}
     for name, sequence, quality in read_fastq(fastq):
         if name in seen_fastq:
@@ -940,7 +951,7 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
             row['insert_length'] = len(sequence)
         if row['eligible_gene'] and row['gene_strand'] in ('+', '-') and row['family'] not in ('rRNA', 'mt-rRNA'):
             oriented = reverse_complement(sequence) if row['query_reverse'] != (row['gene_strand'] == '-') else sequence
-            if assay == 'clip':
+            if (row['scope_id'] or 'unassigned') in motif_scopes:
                 primary = [r for r in alignments[name] if not r['secondary'] and not r['supplementary']]
                 sequences[name] = motif_aligned_sequence(sequence, max(primary, key=lambda r: r['mapq']), row['gene_strand'])
             terminal_a[name] = int(oriented.endswith('A' * 8))
@@ -966,16 +977,18 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
         for name, call in calls.items():
             by_id[name].update(species_call=call['call'], species_name=call['species'], species_reason=call['reason'])
     small_summary = small_evidence = None
-    if assay == 'rnaseq' and small_rna != 'off':
+    if small_rna != 'off':
         from small_rna import screen as small_rna_screen, should_screen
         if should_screen(rows, small_rna):
             if not small_rna_genome:
-                small_summary = {'status': 'unavailable', 'reason': 'The reference has no Bowtie 2 index for short-unit placement.'}
+                label = 'STARlong' if small_rna_mapper == 'starlong' else 'Bowtie 2'
+                small_summary = {'status': 'unavailable', 'reason': f'The reference has no {label} index for short-unit placement.'}
             else:
                 small_summary, small_evidence = small_rna_screen(
                     rows, read_fastq(fastq), genome=small_rna_genome, annotation=annotation, assembly=assembly,
-                    bowtie2=bowtie2, repeatmasker=repeatmasker, mirbase=mirbase, mirbase_species=mirbase_species,
-                    threads=threads, rate=random_match_rate, pirna=small_rna_pirna)
+                    mapper=small_rna_mapper, starlong=starlong, bowtie2=bowtie2, repeatmasker=repeatmasker, mirbase=mirbase, mirbase_species=mirbase_species,
+                    threads=threads, rate=random_match_rate, pirna=small_rna_pirna,
+                    pirna_lengths=pirna_lengths, sirna_lengths=sirna_lengths)
             # Short units take their RNA family from the small RNA classifier: STAR rarely places 18-35 nt
             # units, and repeat, miRNA and piRNA evidence has no GTF equivalent.
             for record in small_evidence or ():
@@ -995,7 +1008,9 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
     summaries = {}
     for scope in ['total'] + sorted({row['scope_id'] for row in rows if row['scope_id']}):
         selected = rows if scope == 'total' else [row for row in rows if row['scope_id'] == scope]
-        summaries[scope] = summarize_scope(scope, selected, vectors, annotation, sequences, assay, min_gene_units, min_bias_genes, min_motif_units)
+        run_motifs = bool(motif_scopes) if scope == 'total' else scope in motif_scopes
+        summaries[scope] = summarize_scope(scope, selected, vectors, annotation, sequences, run_motifs,
+                                            min_gene_units, min_bias_genes, min_motif_units)
         tails = [terminal_a[row['unit_id']] for row in selected if row['unit_id'] in terminal_a]
         summaries[scope]['source_evidence'] = {
             'status': source_metadata.get('status', 'complete') if source_metadata else 'complete' if source_assignments else 'not_screened',
@@ -1013,7 +1028,8 @@ def run_analysis(bam, gtf, read_table, fastq, sample, assay, out_dir, samtools='
         'alignment_reference_contigs': references,
         'annotation_contigs_missing_from_bam_header': sorted(set(annotation.metadata['annotation_chromosomes']) - set(references)),
         'alignment_contigs_missing_from_annotation': sorted(set(references) - set(annotation.metadata['annotation_chromosomes'])),
-        'settings': {'mapq': mapq, 'min_gene_units': min_gene_units, 'metaplot_min_gene_units': 1, 'min_bias_genes': min_bias_genes, 'min_motif_units': min_motif_units, 'motif_engine': 'HOMER', 'mitochondrial_contigs': list(mitochondrial)},
+        'settings': {'motif_analysis': motif_analysis, 'motif_scopes': sorted(motif_scopes), 'small_rna': small_rna, 'small_rna_mapper': small_rna_mapper,
+                     'mapq': mapq, 'min_gene_units': min_gene_units, 'metaplot_min_gene_units': 1, 'min_bias_genes': min_bias_genes, 'min_motif_units': min_motif_units, 'motif_engine': 'HOMER', 'mitochondrial_contigs': list(mitochondrial)},
         'preparation': preparation, 'source_screen': source_metadata,
         'definitions': {'gene_assignment': 'Single overlapping exonic gene, or single overlapping gene if no exon is hit, on a unique MAPQ-pass nonchimeric primary alignment',
             'region_priority': list(REGIONS), 'junctions': 'CIGAR N gaps; exact annotation matches are support, not independent validation',
@@ -1129,7 +1145,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('bam', 'gtf', 'read-table', 'fastq', 'sample', 'index-assignments', 'assembly', 'preparation-json', 'preparation-tsv', 'source-assignments', 'source-summary'):
         parser.add_argument('--' + name)
-    parser.add_argument('--assay', choices=('rnaseq', 'clip'), default='rnaseq')
+    parser.add_argument('--assay', choices=('rnaseq',), default='rnaseq')
+    parser.add_argument('--motif-analysis', choices=('auto', 'on', 'off'), default='auto')
     parser.add_argument('--out-dir', required=True)
     parser.add_argument('--samtools', default='samtools')
     parser.add_argument('--mapq', type=int, default=10)
@@ -1138,7 +1155,11 @@ def main():
     parser.add_argument('--min-bias-genes', type=int, default=20)
     parser.add_argument('--min-motif-units', type=int, default=100)
     parser.add_argument('--small-rna', choices=('auto', 'on', 'off'), default='auto')
-    parser.add_argument('--small-rna-genome', help='Host Bowtie 2 index for short-unit placement')
+    parser.add_argument('--pirna-lengths')
+    parser.add_argument('--sirna-lengths')
+    parser.add_argument('--small-rna-mapper', choices=('bowtie2', 'starlong'), default='bowtie2')
+    parser.add_argument('--starlong', default='STARlong')
+    parser.add_argument('--small-rna-genome', help='Bowtie 2 index prefix or STAR index directory for short-unit placement')
     parser.add_argument('--repeatmasker', help='RepeatMasker .out table for the assembly (plain or gzip)')
     parser.add_argument('--mirbase', help='miRBase mature.fa (all organisms)')
     parser.add_argument('--mirbase-species', help='miRBase organism code; default from the assembly')
@@ -1164,7 +1185,7 @@ def main():
                  args.index_assignments, args.min_gene_units, args.min_bias_genes, args.min_motif_units, args.assembly or '', args.preparation_json, args.preparation_tsv, args.source_assignments, args.source_summary,
                  args.small_rna, args.small_rna_genome, args.bowtie2, args.repeatmasker, args.mirbase,
                  args.mirbase_species, args.threads, args.random_match_rate,
-                 None if args.small_rna_pirna == 'auto' else args.small_rna_pirna == 'on', args.species_calls)
+                 None if args.small_rna_pirna == 'auto' else args.small_rna_pirna == 'on', args.species_calls, args.pirna_lengths, args.sirna_lengths, args.motif_analysis, args.small_rna_mapper, args.starlong)
 
 
 if __name__ == '__main__':

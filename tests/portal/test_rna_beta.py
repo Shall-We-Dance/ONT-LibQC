@@ -1,4 +1,4 @@
-"""RNA/CLIP admission must select a validated spliced mapper and reserve its RAM."""
+"""RNA admission must select a validated spliced mapper and reserve its RAM."""
 import copy
 import gzip
 import json
@@ -52,12 +52,12 @@ class RnaBetaTests(unittest.TestCase):
         mature.write_text('>hsa-miR-1\nUGGAAUGUAAAGAAGUAUGUAU\n')
         self.ref.update(repeatmasker=str(repeats), assembly='hg38', small_rna_mirbase_species='hsa', small_rna_pirna=False)
         self.catalog['small_rna'] = {'mirbase_mature': str(mature)}
-        for assay in ('rnaseq', 'clip'):
-            options = self.options(assay).check_catalog(public_catalog(self.catalog))
+        for mode in ('auto', 'on', 'off'):
+            options = self.options(small_rna=mode).check_catalog(public_catalog(self.catalog))
             cfg, mounts = job_config(options, self.catalog, self.root, 1)
             ref = cfg['references']['synthetic']
-            self.assertEqual('repeatmasker' in ref, assay == 'rnaseq')
-            if assay == 'rnaseq':
+            self.assertEqual('repeatmasker' in ref, mode != 'off')
+            if mode != 'off':
                 self.assertEqual(mounts.exact[ref['repeatmasker']], repeats)
                 self.assertEqual(mounts.exact[ref['mirbase_mature']], mature)
                 self.assertTrue(ref['repeatmasker'].endswith('.out.gz'))
@@ -71,6 +71,29 @@ class RnaBetaTests(unittest.TestCase):
         cfg, mounts = job_config(self.options().check_catalog(public_catalog(self.catalog)), self.catalog, self.root, 1)
         dest = cfg['references']['synthetic']['repeatmasker']
         self.assertEqual(mounts.exact[dest], table)
+
+    def test_short_mapper_is_independent_of_main_alignment(self):
+        for mode in ('bowtie2', 'starlong'):
+            opts = self.options(small_rna_mapper=mode).check_catalog(public_catalog(self.catalog))
+            cfg, _ = job_config(opts, self.catalog, self.root, 1)
+            self.assertEqual(cfg['samples']['Synthetic']['small_rna_mapper'], mode)
+            self.assertEqual(cfg['samples']['Synthetic']['mapper'], 'starlong')
+        with self.assertRaises(ValueError):
+            self.options(small_rna_mapper='invalid')
+        for values in (dict(assay='chromatin'), dict(small_rna='off')):
+            with self.assertRaises(ValueError):
+                self.options(small_rna_mapper='starlong', **values).check_catalog(public_catalog(self.catalog))
+
+    def test_small_rna_length_options(self):
+        catalog = public_catalog(self.catalog)
+        options = self.options(pirna_lengths='24-29', sirna_lengths='20,22').check_catalog(catalog)
+        cfg, _ = job_config(options, self.catalog, self.root, 1)
+        self.assertEqual(cfg['samples']['Synthetic']['pirna_lengths'], '24-29')
+        self.assertEqual(cfg['samples']['Synthetic']['sirna_lengths'], '20,22')
+        for args in [dict(pirna_lengths='20-26'), dict(sirna_lengths='17'),
+                     dict(small_rna='off', sirna_lengths='21'), dict(pirna_lengths='32-24')]:
+            with self.assertRaises(ValueError):
+                self.options(**args).check_catalog(catalog)
 
     def test_species_and_rna_options_reach_workflow(self):
         options = self.options().check_catalog(public_catalog(self.catalog))
@@ -91,7 +114,7 @@ class RnaBetaTests(unittest.TestCase):
     def test_screens_default_on_with_panels_and_respect_opt_out(self):
         public = public_catalog(self.catalog)
         public['references'][0].update(mycoplasma=True, spike_in=True)
-        for assay in ('chromatin', 'microc', 'rnaseq', 'clip'):
+        for assay in ('chromatin', 'microc', 'rnaseq'):
             options = self.options(assay).check_catalog(public)
             self.assertTrue(options.mycoplasma)
             self.assertTrue(options.spike_in)
@@ -138,16 +161,23 @@ class RnaBetaTests(unittest.TestCase):
         self.assertEqual(resolve_mapper('auto', 'microc', {'mappers': ['bwa-mem', 'bwa-mem2']}), 'bwa-mem2')
         self.assertEqual(resolve_mapper('auto', 'microc', {'mappers': ['bwa-mem2'], 'microc_mapper': 'bwa-mem'}), 'bwa-mem')
 
-    def test_ready_catalog_accepts_both_beta_assays_without_metadata(self):
+    def test_ready_catalog_offers_one_rna_assay(self):
         public = public_catalog(self.catalog); row = public['references'][0]
         self.assertTrue(row['ready']); self.assertTrue(row['rna_ready'])
-        self.assertEqual(row['assays'], ['chromatin', 'microc', 'rnaseq', 'clip'])
+        self.assertEqual(row['assays'], ['chromatin', 'microc', 'rnaseq'])
         self.assertNotIn(str(self.root), json.dumps(public))
-        for assay in ('rnaseq', 'clip', 'chromatin', 'microc'):
+        self.assertEqual([a['id'] for a in schema_payload()['assays']], ['chromatin', 'microc', 'rnaseq', 'scrna'])
+        for assay in ('rnaseq', 'chromatin', 'microc'):
             self.options(assay).check_catalog(public)
-        for assay in ('rnaseq', 'clip'):
-            with self.assertRaisesRegex(ValueError, 'Mapper is unavailable'):
-                self.options(assay, mapper='bowtie2').check_catalog(public)
+        for assay in ('clip', 'clipseq', 'eclip', 'iclip', 'seclip'):
+            with self.assertRaises(ValueError):
+                self.options(assay)
+        for options in [dict(assay='chromatin', motif_analysis='on'), dict(assay='microc', small_rna='off'),
+                        dict(motif_analysis='invalid')]:
+            with self.assertRaises(ValueError):
+                self.options(**options).check_catalog(public)
+        with self.assertRaisesRegex(ValueError, 'Mapper is unavailable'):
+            self.options(mapper='bowtie2').check_catalog(public)
         with self.assertRaisesRegex(ValueError, 'Mapper is unavailable'):
             self.options('chromatin', mapper='starlong').check_catalog(public)
 
@@ -156,7 +186,7 @@ class RnaBetaTests(unittest.TestCase):
         public = public_catalog(self.catalog)
         self.assertFalse(public['references'][0]['rna_ready'])
         self.options('chromatin').check_catalog(public)
-        with self.assertRaisesRegex(ValueError, 'RNA/CLIP beta is unavailable'):
+        with self.assertRaisesRegex(ValueError, 'RNA beta is unavailable'):
             self.options().check_catalog(public)
 
     def test_wrong_version_sparse_layout_and_missing_marker_are_rejected(self):
@@ -175,10 +205,12 @@ class RnaBetaTests(unittest.TestCase):
             self.options('chromatin').check_catalog(public)
 
     def test_rna_job_mounts_index_and_preserves_explicit_overrides(self):
-        for assay in ('rnaseq', 'clip'):
-            cfg, mounts = job_config(self.options(assay).check_catalog(public_catalog(self.catalog)), self.catalog, self.root, 2)
+        for mode in ('auto', 'on', 'off'):
+            cfg, mounts = job_config(self.options(motif_analysis=mode).check_catalog(public_catalog(self.catalog)), self.catalog, self.root, 2)
+            self.assertEqual(cfg['samples']['Synthetic']['motif_analysis'], mode)
+            self.assertEqual(cfg['samples']['Synthetic']['small_rna'], 'auto')
             self.assertEqual(cfg['samples']['Synthetic']['mapper'], 'starlong')
-            self.assertEqual(cfg['samples']['Synthetic']['type'], assay)
+            self.assertEqual(cfg['samples']['Synthetic']['type'], 'rnaseq')
             self.assertTrue(cfg['references']['synthetic']['star_index'].startswith('/refs/'))
             self.assertFalse(cfg['spike_in']['enabled']); self.assertFalse(cfg['mycoplasma_screen']['enabled'])
             for metric in ('primary_mapping_rate', 'usable_fragment_rate', 'mitochondrial_fraction'):
@@ -213,7 +245,7 @@ class RnaBetaTests(unittest.TestCase):
         worker = Worker.__new__(Worker); worker.memory='2g'; worker.cfg={'max_memory':'8g'}; worker.catalog=self.catalog
         self.assertEqual(worker.memory_for(self.options()), 4*GIB)
         self.ref['star_alignment_memory_bytes'] = 6*GIB
-        self.assertEqual(worker.memory_for(self.options('clip')), 6*GIB)
+        self.assertEqual(worker.memory_for(self.options(motif_analysis='on')), 6*GIB)
         worker.cfg['max_memory']='5g'
         with self.assertRaisesRegex(ValueError, 'memory budget'):
             worker.memory_for(self.options())
@@ -227,7 +259,7 @@ class RnaBetaTests(unittest.TestCase):
         settings.public_catalog['references'][0]['scrna_ready'] = True
         app=create_app(settings); app.state.store.heartbeat()
         with TestClient(app, base_url='https://testserver', headers={'X-Portal-Request':'1'}) as client:
-            for assay in ('rnaseq', 'clip', 'scrna'):
+            for assay in ('rnaseq', 'scrna'):
                 payload={'filename':'synthetic.fastq','size':32,'consent':True,'data_policy_acknowledged':True,
                          'options':{'sample':'Synthetic','reference':'synthetic','assay':assay}}
                 response=client.post('/api/jobs', json=payload)
@@ -292,16 +324,39 @@ class RnaBetaBrowserTests(unittest.TestCase):
                     self.assertEqual(result['assay'], 'rnaseq'); self.assertEqual(result['mapper'], 'auto')
                     self.assertTrue(result['mycoplasma']); self.assertTrue(result['spike_in'])
                     self.assertIsNone(result['qc_reference_ranges']['mitochondrial_fraction'])
-                    self.assertIn('RNA-seq (Beta)', page.get_by_label('Library assayRequired', exact=True).inner_text())
+                    menu = page.get_by_label('Library assayRequired', exact=True)
+                    self.assertEqual(menu.locator('option[value="clip"]').count(), 0)
+                    self.assertIn('RNA · RNA-seq / CLIP-seq / small RNA-seq', menu.inner_text())
+                    for key in ('rnaseq', 'scrna'):
+                        self.assertTrue(menu.locator(f'option[value="{key}"]').inner_text().endswith('(Beta)'))
+                    self.assertNotIn('small_rna_mapper', result)
+                    self.assertEqual(result['motif_analysis'], 'auto')
+                    self.assertEqual(result['small_rna'], 'auto')
+                    page.get_by_text('Advanced settings', exact=True).first.click()
+                    aligner = page.get_by_label('Small RNA aligner', exact=True)
+                    self.assertEqual(aligner.input_value(), 'bowtie2')
+                    aligner.select_option('starlong')
+                    self.assertEqual(page.evaluate('optionsFor(files[0]).small_rna_mapper'), 'starlong')
+                    page.get_by_label('Sequence motif analysis', exact=True).select_option('on')
                     self.assertEqual(page.get_by_label('Alignment method').locator('option').all_text_contents(), ['Default · STARlong','STARlong'])
+                    page.evaluate("files[0].piSize.value='24–30'; files[0].siSize.value='20, 22'")
+                    custom = page.evaluate('optionsFor(files[0])')
+                    self.assertEqual(custom['pirna_lengths'], '24-30')
+                    self.assertEqual(custom['sirna_lengths'], '20,22')
                     page.evaluate('files[0].myco.input.click(); files[0].spike.input.click()')
-                    page.get_by_label('Library assayRequired', exact=True).select_option('clip')
+                    page.get_by_label('Small RNA screening', exact=True).select_option('off')
+                    self.assertTrue(aligner.is_disabled())
+                    self.assertNotIn('small_rna_mapper', page.evaluate('optionsFor(files[0])'))
+                    self.assertTrue(page.get_by_label('piRNA (nt)', exact=True).is_hidden())
+                    self.assertEqual(page.evaluate('optionsFor(files[0]).motif_analysis'), 'on')
+                    self.assertEqual(page.evaluate('optionsFor(files[0]).small_rna'), 'off')
                     self.assertFalse(page.evaluate('optionsFor(files[0]).mycoplasma'))
                     self.assertFalse(page.evaluate('optionsFor(files[0]).spike_in'))
-                    self.assertEqual(page.evaluate('optionsFor(files[0]).assay'), 'clip')
+                    self.assertEqual(page.evaluate('optionsFor(files[0]).assay'), 'rnaseq')
+                    self.assertNotIn('pirna_lengths', page.evaluate('optionsFor(files[0])'))
                     assay_field = page.get_by_label('Library assayRequired', exact=True)
                     assay_field.select_option('scrna')
-                    self.assertTrue(page.get_by_text('Barcode layout is detected', exact=False).is_visible())
+                    self.assertTrue(page.get_by_text('Only scRNA-seq is available for this reference.', exact=False).is_visible())
                     self.assertTrue(page.get_by_label('Mycoplasma screen').is_hidden())
                     self.assertTrue(page.get_by_label('Alignment method').is_disabled())
                     # Invalid inactive settings cannot block the native HTML form.
@@ -312,9 +367,13 @@ class RnaBetaBrowserTests(unittest.TestCase):
                     assay_field.select_option('chromatin')
                     self.assertTrue(page.get_by_label('Mycoplasma screen').is_visible())
                     restored=page.evaluate('optionsFor(files[0])')
+                    self.assertNotIn('motif_analysis', restored)
+                    self.assertNotIn('small_rna', restored)
                     self.assertTrue(restored['mycoplasma']); self.assertTrue(restored['spike_in'])
                     self.assertEqual(restored['qc_reference_ranges']['mitochondrial_fraction']['max'], .2)
-                    page.get_by_label('Reference genomeRequired', exact=True).select_option('dna_only')
+                    ref_field = page.get_by_label('Reference genomeRequired', exact=True)
+                    ref_field.select_option('dna_only')
+                    self.assertTrue(page.get_by_label('Include custom BED regions').is_enabled())
                     self.assertTrue(page.get_by_label('Library assayRequired', exact=True).locator('option[value="rnaseq"]').is_disabled())
                     self.assertTrue(assay_field.locator('option[value="scrna"]').is_disabled())
                     self.assertFalse(page.evaluate("assayAvailable({rna_ready:true}, 'scrna')"))

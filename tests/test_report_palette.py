@@ -79,8 +79,9 @@ class PaletteTests(unittest.TestCase):
             for step in UNRESOLVED_RAMP:
                 distance = 100 * sum((a - b) ** 2 for a, b in zip(oklab(color), oklab(step))) ** .5
                 self.assertGreaterEqual(distance, 10, (color, step))
-        # The ramp itself darkens in even, visible steps.
+        # Ambiguous calls must stand apart from partial matches even in grayscale.
         lightness = [oklab(step)[0] for step in UNRESOLVED_RAMP]
+        self.assertGreaterEqual(lightness[1] - lightness[0], 0.20)
         self.assertTrue(all(b - a >= 0.06 for a, b in zip(lightness, lightness[1:])))
 
     def test_automatic_label_colors_have_normal_text_contrast_on_all_fills(self):

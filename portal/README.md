@@ -10,12 +10,12 @@ A self-hosted interface for uploading FASTQ files, running ONT-LibQC and sharing
 
 1. Add `.fastq`, `.fq`, `.fastq.gz` or `.fq.gz` files. Basecall POD5/FAST5 files first.
 2. Choose a **Reference genome** and **Library assay** for each file. Neither is preselected. With several files, **Apply to all** copies these two settings; other settings and sample names stay independent.
-3. scRNA-seq detects its barcode layout automatically. For other assays, leave library structure on **Auto** or customize adapters and fixed-length UMIs.
+3. **Single cell (Beta)** detects the library type and barcode layout on fully configured references. For other assays, leave library structure on **Auto** or customize adapters and fixed-length UMIs.
 4. Add an email address if you want notification, accept the data declarations and submit. Save the private task links.
 
-RNA-seq and CLIP-seq are marked **Beta**. They use a validated STARlong reference and infer RNA composition, splice evidence and strand bias from completed NGS library inserts without requiring protocol metadata. References without a prepared RNA index keep their existing chromatin/Micro-C support. When several completed RNA/CLIP tasks are open together, the task page compares gene-count profiles locally in the browser using each task’s existing private authorization. Comparisons require the same assay, genome assembly and annotation SHA, at least 200 gene-assigned inserts per library and at least 20 jointly detected genes. This descriptive correlation does not establish replicate identity.
+Choose **RNA (Beta)** for RNA-seq, CLIP-seq and small RNA-seq. These libraries use a validated STARlong reference and infer RNA composition, splice evidence and strand bias from completed NGS library inserts without requiring protocol metadata. References without a prepared RNA index keep their existing chromatin/Micro-C support. When several completed RNA/CLIP tasks are open together, the task page compares gene-count profiles locally in the browser using each task’s existing private authorization. Comparisons require the same assay, genome assembly and annotation SHA, at least 200 gene-assigned inserts per library and at least 20 jointly detected genes. This descriptive correlation does not establish replicate identity.
 
-**scRNA-seq (Beta)** uses a STARlong reference and verified barcode lists for 10x Chromium, MGI C4 and Parse. The private report includes barcode ranks, gene-assigned UMIs and downloadable barcode-by-gene counts.
+The scRNA-seq workflow uses a STARlong reference and verified barcode lists for 10x Chromium, MGI C4 and Parse. The private report includes barcode ranks, gene-assigned UMIs and downloadable barcode-by-gene counts.
 
 Mycoplasma and foreign-sequence screens start enabled for Chromatin, Micro-C, RNA-seq and CLIP-seq when the selected reference has a prepared panel. For RNA/CLIP these screens are opportunistic and do not measure RNA source fractions. Users can switch them off; unavailable panels stay disabled. Declaring an intentional spike-in is a separate choice.
 
@@ -113,3 +113,10 @@ An address is optional. If email is enabled and an address is supplied, one summ
 ## Isolation and data handling
 
 The public web service is separate from isolated analysis containers. Private task credentials authorize access; reads and working files are cleaned after processing, and reports expire after the configured retention period. See [security, limits and retention](docs/security.md).
+
+## Single cell (Beta)
+
+Select **Single cell** for [scRNA-seq](../docs/SCRNA_QC.md), [scATAC-seq](../docs/SCATAC_QC.md) or [spatial transcriptomics](../docs/SPATIAL_QC.md).
+[Automatic recognition](../docs/SC_RECOGNITION.md) requires the verified STARlong reference, Bowtie 2 index, chromosome sizes and the full barcode set.
+Run `python workflow/scripts/ont_qc.py prepare-sc-barcodes --out BARCODE_DIR` from the project root and refresh the portal catalog with `enable-scrna` using that directory.
+References with only the original scRNA resources retain the scRNA-seq workflow.

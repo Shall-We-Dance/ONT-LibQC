@@ -49,14 +49,14 @@ class PhaseTests(unittest.TestCase):
 
     def test_index_consumers_are_in_the_alignment_phase(self):
         cfg = {'output_dir':'.work', 'species_composition':{'indexes':{'dm6':'index'}}}
-        for assay in ('chromatin', 'microc', 'rnaseq', 'clip'):
+        for assay in ('chromatin', 'microc', 'rnaseq'):
             options = {'sample':'sample', 'assay':assay}
             targets = phase_targets('align',cfg,options)
             self.assertIn('.work/qc/species_composition/sample.json', targets)
             self.assertIn('.work/bam/sample.bam.bai', targets)
             self.assertEqual('.work/qc/pairtools/sample.json' in targets, assay=='microc')
             self.assertEqual('.work/qc/ligation/sample.json' in targets, assay=='microc')
-            self.assertEqual('.work/qc/rna/sample' in targets, assay in ('rnaseq','clip'))
+            self.assertEqual('.work/qc/rna/sample' in targets, assay == 'rnaseq')
             self.assertEqual(phase_targets('report',cfg,options), [])
         self.assertNotIn('.work/qc/species_composition/sample.json',
                          phase_targets('align', {'output_dir':'.work'}, options))

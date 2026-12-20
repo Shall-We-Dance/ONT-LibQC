@@ -24,6 +24,20 @@ def barcode_hashes():
     return json.loads(resource.read_text())
 
 
+def extended_barcodes(directory):
+    """Only expose automatic modality detection with the complete verified panel."""
+    if not directory:
+        return ()
+    manifest = Path(__file__).resolve().parents[2] / 'workflow/resources/sc_barcode_sets.json'
+    entries = json.loads(manifest.read_text())
+    try:
+        if all(file_digest(Path(directory) / name) == row['sha256'] for name, row in entries.items()):
+            return tuple(entries)
+    except (OSError, TypeError, ValueError):
+        pass
+    return ()
+
+
 def barcodes_ready(directory):
     if not directory:
         return False
@@ -104,6 +118,16 @@ def job_resources(key, reference, catalog, jobdir, mounts, index_files):
         'gtf': mounts.bind(gtf, base + '/annotation' + gtf_suffix),
         'barcodes': base + '/barcodes',
     }
+    extra = extended_barcodes(barcodes)
+    prefix = reference.get('bowtie2_index')
+    parts = index_files(prefix) if extra and 'bowtie2' not in reference.get('disabled_mappers', []) else []
+    if parts:
+        for name in extra:
+            mounts.bind(barcodes / name, f'{base}/barcodes/{name}')
+        cfg['chrom_sizes'] = mounts.bind(reference['chrom_sizes'], base + '/chrom.sizes')
+        cfg['bowtie2_index'] = base + '/atac/index'
+        for part in parts:
+            mounts.bind(part, cfg['bowtie2_index'] + part.name[len(Path(prefix).name):])
     for field in ('rna_family_gtf', 'repeatmasker'):
         if reference.get(field):
             suffix = '.gz' if str(reference[field]).endswith('.gz') else ''

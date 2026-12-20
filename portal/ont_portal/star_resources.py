@@ -43,7 +43,7 @@ def star_ready(directory):
 def star_memory_bytes(reference):
     directory = reference.get('star_index')
     if not star_ready(directory):
-        raise ValueError('RNA/CLIP requires a validated administrator-prepared STAR index')
+        raise ValueError('RNA requires a validated administrator-prepared STAR index')
     root = Path(directory)
     metadata = json.loads((root / 'ontlibqc-star-index.json').read_text())
     required = sum((root / name).stat().st_size for name in STAR_ARRAYS) + 3 * GIB
