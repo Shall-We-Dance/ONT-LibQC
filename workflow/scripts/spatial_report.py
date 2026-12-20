@@ -211,25 +211,11 @@ def map_sections(s):
     yield 'Spatial distribution', content, 'spatial'
 
 
-def frame(s, navigation, sections):
-    """The standard report's opening, then the sections of this report."""
-    import sc_opening
-    from scrna_chemistry_report import CSS as CHEMISTRY_CSS
-    short = {'spatial': 'Spatial map', 'transcript-regions': 'Regions'}
-    navigation = [(anchor, short.get(anchor, label)) for anchor, label in navigation]
-    import sc_detect_report
-    lost = sc_detect_report.unrecognised(s)
-    page, scopes = sc_opening.opening(
-        s, sc_detect_report.hero(s, 'Spatial transcriptomics · Beta'),
-        'Not recognised' if lost else 'Spatial transcriptomics', navigation,
-        extra_css=CHEMISTRY_CSS + scrna_report.CSS + sc_detect_report.CSS)
-    return sc_opening.finish(page, scopes, s, sections)
-
-
 def render(s, family_figure=None, region_figure=None, metaplot_figures=None):
     spots = all(d['level'] == 'spot' for d in (s['metrics'].get('spatial') or {}).values())
-    variant = dict(scrna_report.SCRNA, chemistry_title='Barcode layout', chemistry_nav='Barcode layout',
+    variant = dict(scrna_report.SCRNA, modality='spatial', assay='Spatial transcriptomics',
+                   chemistry_title='Barcode layout', chemistry_nav='Barcode layout',
                    chemistry=chemistry, unit='Spot' if spots else 'Barcode', units='spots' if spots else 'barcodes',
-                   cell_note='', extra=lambda summary: list(map_sections(summary)), frame=frame)
+                   cell_note='', extra=lambda summary: list(map_sections(summary)))
     return scrna_report.render(s, family_figure=family_figure, region_figure=region_figure,
                                metaplot_figures=metaplot_figures, variant=variant)

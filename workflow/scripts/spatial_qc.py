@@ -3,7 +3,6 @@
 The molecule accounting is the scRNA workflow's. This module adds the spatial barcode layouts and what
 only a spatial library can show: where on the array the reads fall.
 """
-import argparse
 import gzip
 import json
 import math
@@ -25,8 +24,7 @@ import scrna_families
 import scrna_species
 from library_sequences import rc
 from report_provenance import capture_analysis
-from run_star_rna import align
-from scrna_qc import accepted_umi, load_units, molecule_summary, physical_library_summary, reference_provenance
+from scrna_qc import accepted_umi, align_library, load_units, molecule_summary, physical_library_summary, reference_provenance
 from scrna_resources import digest
 
 UNRESOLVED = {'unassigned', 'native-unindexed'}
@@ -220,20 +218,8 @@ def run(args):
         cdna = work / 'cdna.fq.gz'
         scopes, tagged = make_queries(units, kits, cdna, args.single_capture)
         rows, annotation_meta, families = [], None, None
-        # One STARlong run for the whole library: barcode-qualified cDNA as trimmed, every other insert as it is.
-        # The standard library metrics count all of them; the gene and spatial analyses use the qualified cDNA.
-        query = work / 'all.fq.gz'
-        with gzip.open(query, 'wt') as handle:
-            with gzip.open(cdna, 'rt') as source:
-                shutil.copyfileobj(source, handle)
-            for unit in units:
-                if unit.name not in tagged:
-                    handle.write(f'@{unit.name}\n{unit.seq}\n+\n{unit.qual}\n')
         reference = reference_provenance(args.star_index, args.gtf, args.assembly)
-        bam, star_log = work / 'inserts.bam', work / 'star.json'
-        align(argparse.Namespace(fastq=query, index=args.star_index, output=bam, summary=star_log,
-                                 star=args.star, samtools=args.samtools, threads=args.threads))
-        star_version = json.loads(star_log.read_text())['version']
+        bam, star_version = align_library(args, work, units, tagged, cdna)
         if tagged:
             alignments, chroms = rna_qc.read_alignments(bam, args.samtools)
             alignments = {name: alignments[name] for name in tagged if name in alignments}

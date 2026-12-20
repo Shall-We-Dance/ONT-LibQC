@@ -141,7 +141,7 @@ def opening(summary, hero_label, assay_label, modality_nav, *, extra_css='', str
 
 
 def finish(page, scopes, summary, sections):
-    """Use the same report body and sublibrary controls in both Beta workflows."""
+    """Use the same report body and sublibrary controls in all single-cell workflows."""
     from scrna_library_report import naming_assets
     body = '<main class="sc-report">' + ''.join(sections) + '</main>'
     return close(page + body + naming_assets(summary), scopes)

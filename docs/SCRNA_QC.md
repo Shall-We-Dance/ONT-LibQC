@@ -49,7 +49,9 @@ For Parse, one well may have different first-round barcodes for poly(T) and rand
 
 ## Outputs
 
-**Library identity** lists the reference assembly, assay, library mode and physical sample indexes. The top-pair percentage is the share of index-informative units supporting the most frequent pair. **Sublibrary composition** uses all reconstructed library units, including dimers, and shows the share assigned to each library. Ambiguous and unassigned indexes appear separately when present. Native unindexed units appear as their own group.
+The report opens with the same status cards, composition panels (when available), **ONT sequencing** and **Library quality** tables as the other QC reports. STARlong aligns trimmed cDNA for qualified units and the original insert for other non-dimer units. The opening uses all adapter-reconstructed mappable units. The RNA alignment, gene and UMI sections use only qualified cDNA. Additional native MGI units enter barcode analysis separately.
+
+**Library identity** lists the reference assembly, assay, library mode and physical sample indexes. The top-pair percentage is the share of index-informative units supporting the most frequent pair. **Sublibrary composition** uses all reconstructed library units, including dimers, and shows the share assigned to each library. Ambiguous and unassigned indexes appear separately when present. Native unindexed units appear separately in chemistry detection.
 
 Use **Edit names** beside Sublibrary composition or Physical indexes to label an assigned library. The report shows each name alongside its stable library ID. The v1 preview saves names with the shared report. Offline reports save names in the current browser. Expand **Unresolved indexes** to see units with an unassigned or ambiguous index. These units still count toward the whole-library denominator.
 

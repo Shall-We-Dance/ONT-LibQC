@@ -276,20 +276,30 @@ def metaplot_section(metrics, figures, mapq):
 
 
 # Wording and sections that differ between single-cell RNA and its sibling workflows.
-SCRNA = {'title': 'Single-cell RNA QC', 'assay': 'Shallow scRNA-seq', 'stage': 'Beta',
+SCRNA = {'title': 'Single-cell RNA QC', 'assay': 'scRNA-seq', 'stage': 'Beta',
          'chemistry_title': 'Chemistry detection', 'chemistry_nav': 'Chemistry', 'chemistry': render_chemistry,
          'unit': 'Barcode combination', 'units': 'combinations', 'cell_note': ' Cell recovery was not estimated.',
          'extra': lambda summary: (),
-         # A sibling may supply the page frame: frame(summary, navigation, sections) -> page. It then draws the
-         # header and the library sections itself, and this renderer contributes the sections after them.
-         'frame': None}
+         'modality': 'scrna'}
+
+
+def standard_frame(s, navigation, sections, assay):
+    import sc_detect_report
+    import sc_opening
+    page, scopes = sc_opening.opening(
+        s, sc_detect_report.hero(s, assay + ' · Beta'),
+        'Not recognised' if sc_detect_report.unrecognised(s) else assay, navigation,
+        extra_css=CHEMISTRY_CSS + CSS + sc_detect_report.CSS)
+    return sc_opening.finish(page, scopes, s, sections)
 
 
 def render(s, family_figure=None, region_figure=None, metaplot_figures=None, variant=SCRNA):
     esc = html.escape
     m, scopes = s['metrics'], s['scopes']
     eligible = any(d['kit'] for d in scopes.values())
-    if not variant['frame']:
+    # Earlier scRNA summaries have no whole-library alignment or sequencing metrics.
+    legacy = 'library_metrics' not in s
+    if legacy:
         mark = image_uri(MARK.read_bytes())
         css = Path(__file__).with_name('report_modern.css').read_text() + CHEMISTRY_CSS
         if s.get('recognition'):
@@ -309,7 +319,7 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
     navigation, sections = [], []
     short_labels = {'sublibrary-composition': 'Sublibraries', 'chemistry': variant['chemistry_nav'], 'gene-yield': 'Gene yield',
                     'unit-to-gene': 'Unit yield', 'sequencing-depth': 'Depth', 'rna-families': 'RNA families',
-                    'transcript-regions': 'Transcript regions', 'transcript-metaplot': 'Metaplot'}
+                    'spatial': 'Spatial map', 'transcript-regions': 'Regions', 'transcript-metaplot': 'Metaplot'}
     def add_panel(markup, beside_previous=False):
         if beside_previous:
             markup = '<div class="sc-section-pair">' + sections.pop() + markup + '</div>'
@@ -321,7 +331,7 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
             navigation.append((anchor, short_labels.get(anchor, title)))
         add_panel(f'<section class="report-section"{target}><h2>' + title + '</h2>' + content + '</section>', beside_previous)
 
-    if not variant['frame']:
+    if legacy:
         section('Library quality', library_identity(s), 'library-quality')
         composition = sublibrary_composition(s)
         if composition:
@@ -331,15 +341,18 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
             add_panel(render_species(m['species_composition']), beside_previous=bool(composition))
     import sc_detect_report
     chemistry = variant['chemistry'](s, table)
-    if eligible and not variant['frame']:
+    if eligible and variant['modality'] == 'scrna':
         kits = sorted({d['kit'] for d in scopes.values() if d['kit'] in LABELS})
         diagrams = [(LABELS[k] if k == PARSE else LABELS[k] + ' · Read 1', _segments(k)[0]) for k in kits]
         chemistry = (sc_visuals.recovery(scopes, diagrams) +
                      '<details><summary>Library structure and detection evidence</summary>' + chemistry + '</details>')
+    if not legacy and s.get('native_mgi_units'):
+        chemistry = (f'<p>{s["native_mgi_units"]:,} additional native MGI units are included in barcode analysis. '
+                     'The standard library tables cover adapter-reconstructed units only.</p>' + chemistry)
     section(variant['chemistry_title'], sc_detect_report.block(s, compact=eligible) + chemistry, 'chemistry')
     for title, content, anchor in variant['extra'](s):
         section(title, content, anchor)
-    if not eligible and not variant['frame']:
+    if not eligible and variant['modality'] == 'scrna':
         section('Barcode and gene QC', '<p>Barcode-resolved metrics require a supported library layout.</p>')
     elif eligible:
         stats = [('Detected genes', m['genes']), ('Distinct UMIs', m['molecules']),
@@ -450,8 +463,8 @@ def render(s, family_figure=None, region_figure=None, metaplot_figures=None, var
         if metaplot:
             charts = metaplot_figures if metaplot_figures is not None else scrna_metaplot_plot.figures(metaplot)
             section('Transcript metaplot', metaplot_section(metaplot, charts, s['mapq']), 'transcript-metaplot', beside_previous=bool(regions))
-    if variant['frame']:
-        return variant['frame'](s, navigation, sections)
+    if not legacy:
+        return standard_frame(s, navigation, sections, variant['assay'])
     if len(navigation) > 1:
         links = ''.join(f'<a href="#{anchor}">{esc(label)}</a>' for anchor, label in navigation)
         pieces.append('<nav class="report-nav" aria-label="Report sections">' + links + '</nav>')
