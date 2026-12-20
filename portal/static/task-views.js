@@ -33,9 +33,9 @@ function taskView(task) {
   if (expired) {
     const retention = getCatalog()?.retention_days;
     const reason = deleted
-      ? 'This report was manually deleted. It can no longer be viewed or downloaded.'
-      : 'This report was automatically deleted when its retention period ended.' + (retention ? ' Reports are kept for ' + retention + (retention === 1 ? ' day.' : ' days.') : '');
-    card.append(node('div', { class: 'report-unavailable', role: 'status' }, node('p', {}, reason), node('p', {}, 'This cannot be undone. Submit the FASTQ again to generate a new report.')));
+      ? 'This report was manually deleted.'
+      : 'This report reached the end of its retention period.' + (retention ? ' Reports are kept for ' + retention + (retention === 1 ? ' day.' : ' days.') : '');
+    card.append(node('div', { class: 'report-unavailable', role: 'status' }, node('p', {}, reason), node('p', {}, 'Submit the FASTQ again to generate a new report.')));
   } else if (deletionPending) {
     card.append(node('p', { class: 'progress-label deletion-pending' }, message));
   } else if (['created', 'uploading', 'waiting', 'uploaded', 'queued', 'running'].includes(state)) {
@@ -54,7 +54,7 @@ function taskView(task) {
   actions.append(node('button', { type: 'button', class: 'secondary task-utility copy-private-link', onclick: async event => { try { await navigator.clipboard.writeText(privateLink(task)); event.target.textContent = 'Link copied'; } catch { saveText('ont-libqc-private-link.txt', privateLink(task)); } } }, 'Copy link'));
   if (['created', 'uploaded', 'queued', 'running'].includes(job.status) && !task.uploading) actions.append(node('button', { type: 'button', class: 'secondary task-utility cancel-analysis', onclick: async () => { try { await api('/api/jobs/' + task.id + '/cancel', 'POST', {}, task.token); await refreshTask(task); } catch (e) { task.failure = e.message; renderTasks(); } } }, 'Cancel analysis'));
   if (['succeeded', 'failed', 'cancelled'].includes(job.status)) {
-    const warning = node('p', { class: 'deletion-warning', id: 'delete-warning-' + task.id, role: 'status', hidden: true }, 'Permanently deletes this report and its files. This cannot be undone.');
+    const warning = node('p', { class: 'deletion-warning', id: 'delete-warning-' + task.id, role: 'status', hidden: true }, 'Confirm to permanently delete this report and its files.');
     const deleteButton = node('button', { type: 'button', class: 'secondary task-utility delete-report', onclick: async () => {
       if (task.deleting || task.deletionRequested || job.deletion_requested) return;
       if (!task.confirmDelete) { task.confirmDelete = true; updateDeleteButton(); return; }

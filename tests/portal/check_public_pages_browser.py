@@ -111,6 +111,8 @@ with tempfile.TemporaryDirectory() as directory:
                         page.goto(origin+'/?example=HL240')
                         wait_js(page, "files.length === 1 && !loadingExample")
                         assert page.evaluate("files[0].sample.value === 'HL240' && files[0].ref.value === 'hg38' && files[0].assay.value === 'chromatin' && files[0].structure.value().mode === 'auto'")
+                        assert 'fragment coverage' in page.locator('#report-assay-summary').inner_text()
+                        assert page.locator('.info-panel .text-link').get_attribute('href') == '/example/index.html'
                         assert page.evaluate("location.search === ''")
                         assert not page.locator('#example-inputs').count()
                         assert not page.get_by_role('button',name='Load HL240 example').count()
@@ -150,6 +152,7 @@ with tempfile.TemporaryDirectory() as directory:
                         examples.wait_for_load_state('load')
                         wait_js(examples, "files.length === 1 && !loadingExample")
                         assert examples.evaluate("files[0].ref.value === 'dm6' && files[0].assay.value === 'microc'")
+                        assert 'digestion' in examples.locator('#report-assay-summary').inner_text()
                         assert not examples.locator('#consent').is_checked() and not examples.locator('#data-policy').is_checked()
                         assert page.url==origin+'/' and page.evaluate("files.length === 1 && files[0].sample.value === 'HL120'")
                         assert page.locator('.info-panel a').count()==1
@@ -163,6 +166,7 @@ with tempfile.TemporaryDirectory() as directory:
                         page.evaluate("loadExample('HL120')")
                         wait_js(page, "files.length === 2 && !loadingExample")
                         assert page.evaluate("files[1].ref.value === 'dm6' && files[1].assay.value === 'microc'")
+                        assert 'RNA profiles' in page.locator('#report-assay-summary').inner_text()
                         assert not posts,'Loading an example must not submit a job.'
                         assert not page.locator('#consent').is_checked() and not page.locator('#data-policy').is_checked()
                         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (engine,width,'upload overflow')
@@ -200,12 +204,19 @@ with tempfile.TemporaryDirectory() as directory:
                                 # Active navigation color transitions after the route is initialized.
                                 expect(selected).to_have_css('color', accent_rgb, timeout=3000)
                                 assert selected.evaluate('(link) => getComputedStyle(link).fontWeight')=='600'
+                            if route=='/':
+                                assert 'RNA profiles' in page.locator('#report-assay-summary').inner_text()
+                                page.locator('.info-panel').first.screenshot(path=str(OUTPUT/f'inside-{engine}-{width}.png'))
                             if route=='/help':
                                 cards = page.locator('#uses article')
                                 assert page.locator('#uses .help-group').all_text_contents() == [
                                     'General library QC', 'Assay-specific QC']
                                 assert page.locator('#uses .help-uses').evaluate_all(
                                     "groups => groups.map(group => group.querySelectorAll('article').length)") == [4, 4]
+                                assert cards.locator('h4').all_text_contents() == [
+                                    'Index pairs and pooling ratios', 'Species composition and contamination',
+                                    'Library size distribution', 'Library structure and adapter dimers',
+                                    'Chromatin enrichment', '3D genome digestion and ligation', 'RNA Beta', 'Single cell Beta']
                                 assert cards.evaluate_all("""items => items.every(item => {
                                     const svg = item.querySelector('svg[role="img"][aria-label]');
                                     if (!svg || !item.querySelector('h4') || !svg.clientWidth) return false;

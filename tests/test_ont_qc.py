@@ -57,6 +57,15 @@ class IndexPairClusteringTests(unittest.TestCase):
                               "p7_detected": True, "is_adapter_dimer": False})
         return units
 
+    def test_routed_subset_preserves_index_names_and_numeric_ids(self):
+        units = self.units([(("TTTTTTTT", "GGAAGAGA"), 8), (("AACCAACC", "CAAGGTAC"), 6)])
+        fixed = [dict(i5="TTTTTTTT", i7="GGAAGAGA", scope_id="lib02", name="Control"),
+                 dict(i5="AACCAACC", i7="CAAGGTAC", scope_id="lib05", name="Replicate")]
+        result, assignments = ont_qc.cluster_index_pairs(units, fixed_pairs=fixed)
+        self.assertEqual([(p["name"], p["scope_id"]) for p in result["pairs"]],
+                         [("Control", "lib02"), ("Replicate", "lib05")])
+        self.assertEqual([row["scope_id"] for row in assignments], ["lib02"] * 8 + ["lib05"] * 6)
+
     def test_one_edit_ont_variants_merge_into_dominant_pair(self):
         units = self.units([(("CGAGAGAA", "GGAAGAGA"), 100),
                             (("CAGAGAA", "GGAAGAGA"), 12),

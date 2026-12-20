@@ -8,6 +8,7 @@ import report_metrics as metrics
 from report_palette import SUBLIBRARY_COLORS, WIDE_SCOPES, scope_color
 from report_profiles import size_comparison
 from report_render import screening_html
+from report_refresh import refresh_library_tables
 from report_spike_matrix import spike_matrix_html
 from report_sublibrary import render_sublibrary_composition
 from species_composition import AMBIG, NONE, render as render_species
@@ -46,6 +47,18 @@ class ScalingTests(unittest.TestCase):
         # Every sublibrary is still listed, folded.
         self.assertEqual(many.count("<tr><th scope='row'>sample_"), 9)
         self.assertIn('<details class=\'traffic-all\'>', many)
+
+    def test_summary_tables_list_even_a_few_sublibraries_as_rows(self):
+        for count in (0, 1, 4, WIDE_SCOPES + 1):
+            with self.subTest(count=count):
+                table = metrics.scoped_table_html(scopes(count), ['raw_reads'], {}, library_rows=True)
+                if not count:
+                    self.assertIn("class='qc-metrics qc-single'", table)
+                    continue
+                self.assertIn("class='qc-matrix'", table)
+                self.assertEqual(table.count("<th scope='row'>sample_"), count)
+                self.assertIn("class='matrix-total'", table)
+                self.assertIn("class='matrix-reference'", table)
 
     def test_metric_tables_put_many_libraries_on_rows(self):
         keys = ['raw_reads', 'sequencing_yield_call', 'complete_read_rate']
@@ -87,11 +100,24 @@ class ScalingTests(unittest.TestCase):
             self.assertEqual(sizes.count('<polyline'), count)
             self.assertIn(scope_color('lib02'), sizes)
 
+    def test_refresh_with_and_without_a_total_row(self):
+        records = scopes(2)
+        metric = dict(records[0], sub_libraries=records[1:])
+        report = screening_html(records, include_spike=False) + screening_html(records, include_spike=True)
+        refreshed = refresh_library_tables(report, metric)
+        self.assertEqual(refreshed.count("class='matrix-total'"), 1)
+        for i in (1, 2):
+            self.assertEqual(refreshed.count(f"<th scope='row'>sample_{i}</th>"), 2)
+
     def test_screens_without_a_signal_fold_for_many_libraries(self):
         clear = screening_html(scopes(8), include_spike=False)
         self.assertIn('No Mycoplasma signal in the total library or in any of 8 sublibraries (2,000 inserts screened)', clear)
         self.assertIn('<details><summary>Screening values for each sublibrary</summary>', clear)
         self.assertNotIn('Spike-in', clear)
+        self.assertNotIn('matrix-total', clear)
+        self.assertIn('matrix-total', screening_html(scopes(2), include_spike=True))
+        self.assertIn('matrix-total', screening_html(scopes(2, mycoplasma_qualifying_reads=1), include_spike=False))
+        self.assertIn('matrix-total', screening_html(scopes(2, mycoplasma_status='NOT_CONFIGURED'), include_spike=False))
         # A few libraries, or any signal, keep the table in view.
         self.assertNotIn('screen-clear', screening_html(scopes(3), include_spike=False))
         hit = scopes(8)

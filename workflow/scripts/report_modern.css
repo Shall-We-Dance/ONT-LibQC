@@ -353,24 +353,24 @@ tr:last-child td {
   color: var(--muted);
 }
 
-.adapter-context {
-  padding: 14px 18px;
-  background: #eef3fb;
-  border-radius: 8px;
-  margin: 16px 0;
+.adapter-context,
+.note {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .adapter-context code {
-  background: #e5edf8;
+  background: #f4f6f8;
   color: var(--deep);
   border-radius: 4px;
 }
 
-.note {
-  border-radius: 8px;
-  background: #eef3fb;
-  font-size: 13px;
-  border-left: 3px solid var(--blue);
+.note strong {
+  color: var(--deep);
+  font-weight: 600;
 }
 
 .custom-controls {
@@ -2526,15 +2526,10 @@ code {
 
 }
 
-/* A restrained information box for the calibration explanation. */
 .note.ecoli-calibration-note {
-  margin: 24px 0;
-  padding: 16px 18px;
-  border: 1px solid #dce5f0;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: none;
-  line-height: 1.65;
+  margin: 18px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .note.ecoli-calibration-note p {
@@ -2621,16 +2616,16 @@ code {
     border-bottom: 0;
   }
 
-  table:not(.spike-matrix) tr:first-child>th {
+  table:not(.spike-matrix) tr:first-child>th:where(:not([scope="row"])) {
     background: #f5f7fa;
     border-bottom: 1px solid #dce5ef;
   }
 
-  table:not(.spike-matrix) tr:first-child>th:first-child {
+  table:not(.spike-matrix) tr:first-child>th:where(:not([scope="row"])):first-child {
     border-top-left-radius: 7px;
   }
 
-  table:not(.spike-matrix) tr:first-child>th:last-child {
+  table:not(.spike-matrix) tr:first-child>th:where(:not([scope="row"])):last-child {
     border-top-right-radius: 7px;
   }
 
@@ -2788,7 +2783,7 @@ div.identity-panel.identity-stacked{grid-template-columns:minmax(0,1fr)}
 }
 
 /* ---- Notices, figures and type -------------------------------------------------------------------- */
-.report-alert{margin:16px 0 0;padding:12px 16px;border:1px solid #e5c98b;border-left:4px solid #c98a12;border-radius:8px;background:#fdf8ec;color:#4d3a12;font-size:14px;line-height:1.5}
+.report-alert{margin:16px 0 0;padding:12px 16px;border:1px solid #e5d6b7;border-radius:6px;background:#fffaf0;color:#4d3a12;font-size:14px;line-height:1.5}
 .report-alert strong{margin-right:6px}
 /* A figure is not stretched far past the size it was drawn for, so its lettering stays near the page's. */
 .rna-core figure.plot-card{max-width:780px}
@@ -2853,4 +2848,31 @@ div.identity-panel.identity-stacked{grid-template-columns:minmax(0,1fr)}
   .table-scroll .qc-metrics:not(.qc-single) :is(th,td):last-child{min-width:104px;width:14%}
   .rna-comparison-scroll .rna-heat thead th{font-size:12px}
   .table-scroll .qc-matrix:has(th:nth-child(10)) :is(th,td){padding-inline:3px;font-size:12px}
+}
+
+/* Summary tables use the same type scale as the metric-per-row tables. */
+.table-scroll.qc-summary .qc-matrix thead th {
+  font-size: 13px;
+  font-weight: 650;
+  padding-block: 12px;
+}
+.table-scroll.qc-summary .qc-matrix tfoot td {font-size: 13px}
+@media screen {
+  #library-key-metrics .qc-summary .qc-matrix thead th {font-size: 14px}
+}
+@media screen and (min-width: 1151px) {
+  #library-key-metrics .qc-summary .qc-matrix :is(th,td) {padding-inline: 12px}
+  #library-key-metrics .qc-summary .qc-matrix thead th {padding-block: 14px}
+  .table-scroll.qc-summary .qc-matrix :is(th,td) {padding-inline: 10px}
+  .table-scroll.qc-summary .qc-matrix tbody :is(th,td),
+  .table-scroll.qc-summary .qc-matrix tfoot :is(th,td) {
+    padding-block: 11px;
+    font-size: 14px;
+  }
+}
+@media print {
+  .table-scroll.qc-summary .qc-matrix :is(thead,tbody,tfoot) :is(th,td) {
+    font-size: 9pt;
+    padding: 1.5mm 1mm;
+  }
 }

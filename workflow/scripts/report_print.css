@@ -116,7 +116,7 @@
   .library-sequence-group code.library-sequence{font-size:8.5pt;line-height:1.4}
   .library-umi-summary{margin-top:3mm;padding-top:2mm}.library-umi-counts{gap:4mm;margin:2mm 0}
   .library-umi-counts b{font-size:12pt}.library-umi-counts span{font-size:9pt}
-  .adapter-context,.note{padding:2mm 3mm;margin:3mm 0;border-radius:1mm}
+  .adapter-context,.note{margin:2mm 0}
   #custom-message,#custom-current-source{font-size:9pt;overflow-wrap:anywhere}
   .report-print-note{display:block;margin:2mm 0;color:#617288;font-size:9pt}
   .report-print-definitions{display:block;break-before:page;margin-top:0;font-size:9pt;line-height:1.5}

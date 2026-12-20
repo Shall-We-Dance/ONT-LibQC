@@ -333,7 +333,7 @@ def region_matrix(series, figure_url):
             f"Darker cells are larger shares. <a href='{link}' target='_blank' rel='noopener'>Open figure ↗</a></p></section>")
 
 
-def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_prefix='assets/', *, rna_summary=None, rna_prefix=None, microc=None):
+def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_prefix='assets/', *, rna_summary=None, rna_prefix=None, microc=None, sources=None):
     """Works during report creation and on a retained, report-only bundle.
 
     ``rna_summary`` marks an RNA report, whose comparisons live in the RNA section; ``rna_prefix`` is accepted
@@ -354,7 +354,8 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
     section_class = 'report-section microc-profiles' if microc else 'report-section'
     opening = f"<section class='{section_class}' id='profiles'>"
     sub=scopes[1:]
-    refresh_scope_size_traces(asset_dir, sample, sub)
+    if not sources:
+        refresh_scope_size_traces(asset_dir, sample, sub)
     if not sub and rna_summary is None and microc is None:
         # The card styles also remove the rule a lone profile block would draw under the heading.
         return opening + f'<style>{CSS}</style>' + heading + scope_html[0] + '</section>'
@@ -362,22 +363,23 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
     series=[]
     for scope in sub or scopes[:1]:
         sid=scope['scope_id'];label=scope.get('scope_name',sid)
+        stem = sources[sid] if sources else f'{sample}.{sid}'
         series.append(dict(id=sid,label=label,color=scope_color(sid),
-                           sizes=read_size_profile(asset_dir/f'{sample}.{sid}.full_library_profiles.tsv'),
+                           sizes=read_size_profile(asset_dir/f'{stem}.full_library_profiles.tsv'),
                            gene=None))
         if rna_summary is not None or microc:
             continue
-        series[-1]['gene'] = read_gene_profile(gene_dir/f'{sample}.{sid}.profile.tsv')
-        series[-1]['regions'] = read_region_metrics(asset_dir/f'{sample}.{sid}.regions.svg')
-        numeric = gene_dir/f'{sample}.{sid}.profile.json'
+        series[-1]['gene'] = read_gene_profile(gene_dir/f'{stem}.profile.tsv')
+        series[-1]['regions'] = read_region_metrics(asset_dir/f'{stem}.regions.svg')
+        numeric = gene_dir/f'{stem}.profile.json'
         if numeric.is_file():
             series[-1]['gene'], series[-1]['band'] = read_numeric_profile(numeric, series[-1]['gene'])
         else:
-            series[-1]['band'] = read_profile_band(asset_dir/f'{sample}.{sid}.TSS_TES.svg', series[-1]['gene'])
+            series[-1]['band'] = read_profile_band(asset_dir/f'{stem}.TSS_TES.svg', series[-1]['gene'])
     parts.append("<div class='profile-comparison'>")
     legend = ["<ul class='profile-comparison-legend' aria-label='Size profile legend'>"]
     for row in series:
-        label=row['label'] if row['id'] == 'total' or row['label']==row['id'] else row['id']+' · '+row['label']
+        label=row['label'] if sources or row['id'] == 'total' or row['label']==row['id'] else row['id']+' · '+row['label']
         legend.append(legend_item(row['id'],label,row['color']))
     legend.append('</ul>')
     size_name=f'{sample}.sublibraries.size_profiles.svg';gel_name=f'{sample}.sublibraries.virtual_gel.svg'
@@ -427,6 +429,8 @@ def render_profiles_card(sample, scopes, scope_html, asset_dir, gene_dir, asset_
         parts.append(f"<details class='scope-group'><summary>Sublibrary size profiles<small>{len(cards):,} libraries · full-library, raw and insert sizes for each</small></summary>{''.join(cards)}</details>")
     else:
         parts.extend(cards)
+    if sources:
+        return ''.join(parts) + '</section>'
     total_label = 'Total library · pooled profiles' if sub else 'Total library details'
     total_content = scope_html[0]
     if microc:

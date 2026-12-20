@@ -3396,3 +3396,20 @@ button.structure-block:hover {
   .names-scroll th, .names-scroll td { padding: 7px 6px }
   .names-scroll td:nth-child(2) { min-width: 7.5em }
 }
+
+.mixed-genomes {
+  margin: 0;
+  padding: 0 0 1rem;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid #dbe5ef;
+}
+.mixed-genomes legend { padding: 0; font-weight: 600; }
+.mixed-genomes legend span { margin-left: .85rem; font-weight: 400; }
+.genome-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: .5rem 1rem;
+  margin-top: .65rem;
+}
+.genome-choices .check { margin: 0; cursor: pointer; }

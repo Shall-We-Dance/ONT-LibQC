@@ -21,6 +21,14 @@ BLOCK_COLORS = tuple({'2': '#2f7d97', '5+': '#8d6794'}.get(category, color)
                      for category, color in zip(BLOCK_CATEGORIES, CATEGORY_COLORS))
 
 
+def _chart_label(scope):
+    ref = scope.get('mixed_reference')
+    sid = scope['scope_id']
+    if ref:
+        return f'{sid} · {ref}' if sid.startswith('lib') else ref
+    return _scope_label(sid)
+
+
 def _scope_label(scope_id):
     if scope_id == 'total':
         return 'Total library'
@@ -63,7 +71,7 @@ def _stacked_segments(sid, categories, labels, colors, counts, denominator, left
 def _stacked_chart(scopes, title, description, categories, labels, colors, rows,
                    denominator_label, statistic_label):
     """A missing measurement differs from a measured zero."""
-    left = 222 if any(len(scope['scope_id']) > 5 for scope in scopes) else 110
+    left = 222 if any(len(_chart_label(scope)) > 5 for scope in scopes) else 110
     right = 588
     height = 131 + 35 * len(scopes)
     svg = svg_start(840, height, title)
@@ -75,7 +83,7 @@ def _stacked_chart(scopes, title, description, categories, labels, colors, rows,
         sid = scope['scope_id']
         svg += [_scope_group(scope),
                 f"<circle cx='28' cy='{y}' r='4' fill='{scope_color(sid)}'/>",
-                text(40, y + 4, _scope_label(sid), 'start', 13, '#263541')]
+                text(40, y + 4, _chart_label(scope), 'start', 13, '#263541')]
         row = rows.get(sid)
         if row is None:
             svg += [text(left, y + 4, 'Unavailable', 'start'), '</g>']
@@ -121,15 +129,22 @@ def _length_box(values):
                 q3=q3, whishi=max(q3, high))
 
 
+def _chart_rows(source):
+    if not isinstance(source, Path) and not isinstance(source, str):
+        yield from source
+        return
+    with gzip.open(source, 'rt') as stream:
+        yield from csv.DictReader(stream, delimiter='\t')
+
+
 def _length_boxes(scopes, units):
     grouped = {s['scope_id']: {category: [] for category in BLOCK_CATEGORIES} for s in scopes}
-    with gzip.open(units, 'rt') as stream:
-        for row in csv.DictReader(stream, delimiter='\t'):
-            sid, category, length = row['scope_id'], row['category'], int(row['insert_bp'])
-            if 'total' in grouped:
-                grouped['total'][category].append(length)
-            if sid != 'total' and sid in grouped:
-                grouped[sid][category].append(length)
+    for row in _chart_rows(units):
+        sid, category, length = row['scope_id'], row['category'], int(row['insert_bp'])
+        if 'total' in grouped:
+            grouped['total'][category].append(length)
+        if sid != 'total' and sid in grouped:
+            grouped[sid][category].append(length)
     return {(sid, category): _length_box(values)
             for sid, categories in grouped.items() for category, values in categories.items() if values}
 
@@ -171,7 +186,7 @@ def _ligation_lengths_chart(scopes, units):
     # Split large pools into groups of four on a common bp scale.
     for start in range(0, len(scopes), 4):
         chunk = scopes[start:start + 4]
-        long_labels = any(len(_scope_label(s['scope_id'])) > 7 or not s['scope_id'].startswith('lib') for s in chunk)
+        long_labels = any(len(_chart_label(s)) > 7 or not s['scope_id'].startswith('lib') for s in chunk)
         columns, column_width = (2, 172) if long_labels else (4, 62)
         legend_rows = math.ceil(len(chunk) / columns)
         longest_row = min(len(chunk), columns) * column_width
@@ -185,7 +200,7 @@ def _ligation_lengths_chart(scopes, units):
             sid = scope['scope_id']
             svg += [f"<rect data-library-key='{html.escape(sid, quote=True)}' x='{lx}' y='{ly-10}' "
                     f"width='11' height='9' fill='{scope_color(sid)}' stroke='#000000' stroke-width='.8'/>",
-                    text(lx + 17, ly, _scope_label(sid), 'start', 13, '#263541')]
+                    text(lx + 17, ly, _chart_label(scope), 'start', 13, '#263541')]
         top = legend_y + 19 * legend_rows
         bottom = top + frame_height
 
@@ -233,7 +248,7 @@ def _ligation_chart(scopes, result):
         y = first_row_y + row_pitch * i
         svg += [_scope_group(scope),
                 f"<circle cx='{left+3}' cy='{y-4}' r='3.2' fill='{scope_color(sid)}'/>",
-                text(left + 13, y, _scope_label(sid), 'start', 14, '#263541')]
+                text(left + 13, y, _chart_label(scope), 'start', 14, '#263541')]
         if stats is None:
             svg += [text(right, y, 'Unavailable', 'end'), '</g>']
             continue
@@ -259,14 +274,14 @@ def _ligation_chart(scopes, result):
 
 def _mnase_chart(scopes, fragment_file):
     lengths = {scope['scope_id']: [] for scope in scopes}
-    with gzip.open(fragment_file, 'rt') as stream:
-        for row in csv.DictReader(stream, delimiter='\t'):
-            sid = row['scope_id']
-            value = int(row['reference_bp'])
-            if 'total' in lengths:
-                lengths['total'].append(value)
-            if sid != 'total' and sid in lengths:
-                lengths[sid].append(value)
+    for row in _chart_rows(fragment_file):
+        sid = row['scope_id']
+        value = int(row['reference_bp'])
+        if 'total' in lengths:
+            lengths['total'].append(value)
+        if sid != 'total' and sid in lengths:
+            lengths[sid].append(value)
+
 
     # Match the individual panels' grid, display range, bandwidth and count weighting.
     maximum = 1000
@@ -305,7 +320,7 @@ def _mnase_chart(scopes, fragment_file):
             svg.append(f"<polyline points='{points}' fill='none' stroke='{color}' "
                        "stroke-width='2.2' stroke-linejoin='round'/>")
         svg += [f"<line x1='104' x2='123' y1='{y-4}' y2='{y-4}' stroke='{color}' stroke-width='2.5'/>",
-                text(130, y, _scope_label(sid), 'start', 13, '#263541'),
+                text(130, y, _chart_label(scope), 'start', 13, '#263541'),
                 text(330, y, f'{len(values):,}', 'end', 13, '#263541'),
                 text(463, y, f'{statistics.median(values):,g}' if values else '—', 'end', 13, '#263541'),
                 text(610, y, f'{sum(100 <= bp < 200 for bp in values) / len(values):.1%}' if values else '—',
@@ -336,6 +351,51 @@ def write_microc_comparisons(sample, scopes, data_dir, assets):
     fragments = data_dir / 'ligation' / f'{sample}.mnase_fragments.tsv.gz'
     if fragments.is_file():
         figures['mnase'] = _mnase_chart(scopes, fragments)
+    return _save_charts(sample, assets, figures)
+
+
+def mixed_comparisons(sample, scopes, groups, data, assets):
+    charts = {}
+    pairs, ligation = [], {}
+    paths = []
+    for ref, group in groups.items():
+        stem = group['sample']
+        ids = {source: sid for sid, source in group['sources'].items()}
+        pair_file = data / 'pairtools' / (stem + '.json')
+        if pair_file.is_file():
+            for row in json.loads(pair_file.read_text())['scopes']:
+                if row['scope_id'] in ids:
+                    pairs.append(dict(row, scope_id=ids[row['scope_id']]))
+        lig_file = data / 'ligation' / (stem + '.json')
+        if lig_file.is_file():
+            result = json.loads(lig_file.read_text())
+            for source, sid in ids.items():
+                if source == 'total':
+                    ligation[sid] = result
+                elif source in result['scopes']:
+                    ligation[sid] = result['scopes'][source]
+        paths.append((stem, ids))
+
+    def rows(suffix):
+        for stem, ids in paths:
+            for row in _chart_rows(data / 'ligation' / (stem + suffix)):
+                sid = ids.get('total') or ids.get(row['scope_id'])
+                if sid:
+                    yield dict(row, scope_id=sid)
+
+    labeled = [dict(s, mixed_reference=s['reference_assembly']) for s in scopes]
+    if pairs:
+        charts['pairtools'] = _pairtools_chart(labeled, {'scopes': pairs})
+    if ligation:
+        charts['ligation'] = _ligation_chart(labeled, {'scopes': ligation})
+    for key, suffix, draw in [('ligation_lengths', '.units.tsv.gz', _ligation_lengths_chart),
+                              ('mnase', '.mnase_fragments.tsv.gz', _mnase_chart)]:
+        if all((data / 'ligation' / (stem + suffix)).is_file() for stem, _ in paths):
+            charts[key] = draw(labeled, rows(suffix))
+    return _save_charts(sample, assets, charts)
+
+
+def _save_charts(sample, assets, figures):
     result = {}
     for key, figure in figures.items():
         result[key] = f'{sample}.microc.{key}.svg'

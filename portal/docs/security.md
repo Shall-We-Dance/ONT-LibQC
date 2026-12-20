@@ -20,29 +20,29 @@ flowchart LR
     O -->|Read only| W
 ```
 
-The public container has no pipeline tools, reference mounts, Docker socket or compute work directory. It writes only incoming uploads and task metadata, and reads published reports. The dispatcher validates stored options again, takes a private copy of each regular uploaded file without following symlinks, and launches a fresh container for that job.
+The public web container has no pipeline tools, no reference mounts, no Docker socket and no access to the compute work directory. It writes incoming uploads and task metadata and reads published reports; nothing else. The dispatcher checks the stored options again, makes its own copy of each uploaded file (regular files only; symlinks are not followed) and starts a new container for that job.
 
-Every compute container has its own working directory, no network, a read-only root filesystem, no Linux capabilities, `no-new-privileges`, and CPU/memory/process/file-size limits. It sees only that job's input, the workflow source, and approved reference directories mounted read-only. It does not receive the task database, signing key, email, SMTP credentials or other users' files. The trusted host dispatcher has Docker access; compromise of that dispatcher or the host is outside the container isolation boundary.
+Every compute container has its own working directory, no network, a read-only root filesystem, no Linux capabilities, `no-new-privileges`, and limits on CPU, memory, processes and file size. It sees that job's input, the workflow source and the approved reference directories, mounted read-only. The task database, signing key, email addresses, SMTP credentials and other users' files are not in it. The dispatcher on the host is trusted and has Docker access, so container isolation does not protect against a compromised dispatcher or host.
 
-FASTQ and gzip validation runs inside the isolated container, checks four-line records, IDs, sequence/quality lengths and characters, duplicate IDs, expanded size and read count. BEDs are normalized to coordinate columns and checked against the chosen assembly. Configuration fields are allowlisted and bounded; users cannot submit arbitrary YAML, regexes, shell commands, paths or URLs.
+FASTQ and gzip files are validated inside the isolated container: four-line records, IDs, matching sequence and quality lengths, allowed characters, duplicate IDs, expanded size and read count. BED files are reduced to their coordinate columns and checked against the chosen assembly. Every configuration field comes from a fixed list with fixed ranges, so a user cannot send YAML, regular expressions, shell commands, paths or URLs of their own.
 
 ## Private report access
 
-New tasks and batches use a 128-bit capability encoded as a 22-character URL fragment. The browser exchanges it through a protected POST body for the existing task authorization; only a SHA-256 lookup hash is stored in the database. The capability never enters HTTP paths, query strings or referrers. Old task and batch links keep their original format and authorization behavior. Task authorization is sent in an Authorization header. The application does not set or accept authentication cookies and does not use localStorage or sessionStorage.
+Each new task or batch gets a 128-bit secret, carried as 22 characters after the `#` in its link. The browser sends it in a protected POST body and receives the task authorization in return; the database stores only a SHA-256 hash for lookup. Because the secret sits after the `#`, it never appears in an HTTP path, query string or referrer. Older task and batch links keep their format and work as before. The task authorization travels in an Authorization header. The application uses no authentication cookies and no localStorage or sessionStorage.
 
-An authenticated task response provides report and download links bounded by report expiry. A sample report link also permits editing its sublibrary display names. Authorized report HTML renews these grants on its local figure and download links. Grants are scoped to one job and cannot access task metadata, cancel jobs or delete reports; deletion and retention are checked on every request. Missing or expired report grants direct document navigations to instructions for reopening the complete private task link.
+Once a task is authorized, its response includes report and download links that last until the report expires. A sample report link also allows editing that sample's sublibrary display names. When an authorized report page is served, the links to its figures and downloads are renewed. A report link is limited to one job: it cannot read task metadata, cancel a job or delete a report, and every request checks whether the report has been deleted or has expired. Opening a page with a missing or expired report link shows instructions for going back to the full private task link.
 
-These grants appear in report asset URLs; access logs are disabled and any added proxy must omit query strings from its logs. No-referrer and no-store headers also apply. Downloaded ZIP files retain ordinary portable relative links.
+Report links carry their access key in the URL. Access logs are therefore switched off, and any proxy you add must leave query strings out of its logs. Responses also send no-referrer and no-store headers. Links inside a downloaded ZIP are ordinary relative links.
 
-Report HTML is served with a sandbox Content Security Policy that prevents same-origin privileges and external connections, while allowing figure links to open in sandboxed tabs. Application HTML uses separate scripts and a stricter CSP.
+Report pages are served with a sandbox Content Security Policy: they get no same-origin privileges and cannot connect to other sites, but figure links can open in sandboxed tabs. Application pages use separate scripts and a stricter CSP.
 
-Public portal pages, including the example index, allow Cloudflare Web Analytics when enabled at the proxy; beacons use the same-origin `/cdn-cgi/rum` endpoint. The application does not embed an analytics script. Private task pages and complete reports, including the example reports, retain their restrictive policies and use `Cache-Control: no-store, no-transform` to prevent automatic injection. This also keeps sample names in report paths out of analytics and avoids cross-origin failures from the report sandbox.
+Public portal pages, including the example index, allow Cloudflare Web Analytics if you enable it at the proxy; its beacons go to the same-origin `/cdn-cgi/rum` endpoint. The application itself embeds no analytics script. Private task pages and full reports, the example reports included, keep their restrictive policies and send `Cache-Control: no-store, no-transform`, which stops the proxy from injecting the script. This keeps sample names in report paths out of analytics and avoids cross-origin errors inside the report sandbox.
 
-CSRF/origin checks, size limits, queue limits and per-address/per-client daily quotas apply to submissions. SQLite writes use transactions and parameterized queries.
+Submissions go through CSRF and origin checks, size limits, queue limits and daily quotas per address and per client. SQLite writes use transactions and parameterized queries.
 
 ## Resource limits
 
-Both services load operator settings from one private `runtime/limits.yaml`. New deployments include the common upload, queue, storage and compute settings. Omitted HTTP, temporary-filesystem and logging settings use the shared defaults in [limits.py](../ont_portal/limits.py); they can still be added to `limits.yaml` to override those defaults. Existing full configuration files remain supported. The following are defaults for new deployments; operators may override them. The public server can have different limits.
+Both services read the operator's settings from one private file, `runtime/limits.yaml`. In a new deployment it contains the common upload, queue, storage and compute settings. HTTP, temporary-filesystem and logging settings that are not in the file take the defaults in [limits.py](../ont_portal/limits.py); add them to `limits.yaml` to change them. Older full configuration files still work. The table lists the defaults for a new deployment. You can change any of them, and the public server may use different values.
 
 | Setting | Default |
 | --- | --- |
@@ -77,21 +77,21 @@ Both services load operator settings from one private `runtime/limits.yaml`. New
 | Administrator log | 10 MiB hard file-size limit per job |
 | Report retention | 180 days after completion |
 
-The batch endpoint accepts the entire batch or rejects it without creating any jobs. The browser uploads files sequentially, waits and retries when upload capacity is occupied, restores all batch links after a refresh, and polls active tasks every 10 seconds (30 seconds in a hidden tab). Completed tasks are checked every 20 minutes to refresh report links; opening an expired link from the task page also renews it on demand. Rate-limited polling pauses according to `Retry-After` and adds jitter; it does not retry a non-idempotent submission automatically.
+A batch is accepted whole or not at all; a rejected batch creates no jobs. The browser uploads files one after another, waits and retries when all upload slots are busy, restores every batch link after a refresh, and checks active tasks every 10 seconds (30 seconds in a hidden tab). It checks finished tasks every 20 minutes to refresh their report links, and opening an expired link from the task page renews it straight away. When polling is rate limited, the browser waits for the time given in `Retry-After` plus a random delay. A submission is never retried automatically, because sending it twice could create two jobs.
 
-The dispatcher holds an exclusive supervisor lock and launches at most two isolated job processes. A transactional claim checks the global task count and reserves the combined memory, work disk and report capacity before starting another task. It waits for memory, disk and report-storage headroom before claiming the next task. Per-job containers enforce CPU, RAM, swap and process caps.
+Only one dispatcher runs at a time (it holds an exclusive lock), and it starts at most two isolated jobs at once. Before it starts a task, it checks the global task count and reserves memory, work disk and report storage for that task in one transaction. If any of them is short, it waits. Each job's container enforces its CPU, RAM, swap and process limits.
 
-With `light_memory` enabled, each job runs three serial containers. Preparation and reporting use `light_memory` (8 GiB). Alignment and reference screening use at least `memory` (12 GiB). Index estimates for the selected mapper can raise that allocation up to `max_memory`. The dispatcher waits for one container to exit before reserving memory and a CPU for the next. Job files stay in the same private work directory.
+With `light_memory` set, each job runs as three containers, one after another. Preparation and reporting get `light_memory` (8 GiB). Alignment and reference screening get at least `memory` (12 GiB), and more, up to `max_memory`, when the index of the selected mapper needs it. The dispatcher waits for one container to exit before it reserves memory and a CPU for the next. The job's files stay in the same private work directory throughout.
 
-On a 31 GiB worker with 4 GiB reserved for the system and three CPU slots, three 8 GiB phases fit. Two 12 GiB phases also fit. Phase changes for running jobs take priority over new submissions. A job waiting between phases occupies a job slot and retains its working files. Its container has released its memory and CPUs.
+For example, on a 31 GiB worker with 4 GiB reserved for the system and three CPU slots, three 8 GiB phases fit at once, or two 12 GiB phases. A running job that is moving to its next phase goes ahead of new submissions. While a job waits between phases it keeps its job slot and its working files, but its memory and CPUs are free.
 
-To enable this on an existing deployment, set `memory: 12g` and `light_memory: 8g` and restart an idle worker. An independently deployed worker can set `light_memory` in `worker.yaml`. The shared limits file takes precedence. Omitting `light_memory` or setting it to `null` preserves single-container execution.
+To turn this on in an existing deployment, set `memory: 12g` and `light_memory: 8g` and restart the worker while it is idle. A worker deployed on its own can set `light_memory` in `worker.yaml`; the shared limits file wins if both set it. Without `light_memory`, or with `light_memory: null`, each job runs in a single container.
 
 For files above the online limits, the UI links to [ONT-LibQC on GitHub](https://github.com/Shall-We-Dance/ONT-LibQC). `pipeline_url` in the same limits file controls this link.
 
 ### Change limits
 
-To change upload or batch limits later, edit `runtime/limits.yaml` rather than frontend code, then regenerate edge configuration with `service.py harden`. For example:
+To change upload or batch limits later, edit `runtime/limits.yaml` (not the frontend code), then regenerate the edge configuration with `service.py harden`. For example:
 
 ```yaml
 max_upload_bytes: 50000000
@@ -108,24 +108,24 @@ light_memory: 8g
 max_memory: 20g
 ```
 
-`max_files` can be set from 1 to 64. Keep `max_pending_per_client`, `max_pending` and `max_jobs_per_day` at least as large as `max_files`, and allow enough `max_reserved_bytes` for the intended queue. Increasing a batch limit does not increase compute concurrency. `max_concurrent_jobs` controls the analysis ceiling; `max_concurrent_uploads` controls the global upload ceiling and `max_uploads_per_client` controls fairness. Gzip expansion and read-count limits remain independent. Apply changes when no tasks are active by recreating the web container and restarting the worker:
+`max_files` can be 1 to 64. Keep `max_pending_per_client`, `max_pending` and `max_jobs_per_day` at least as large as `max_files`, and set `max_reserved_bytes` high enough for the queue you expect. A larger batch does not mean more analyses at once: `max_concurrent_jobs` sets how many analyses run together, `max_concurrent_uploads` how many uploads the server takes at once, and `max_uploads_per_client` how many of those one client can use. The gzip expansion and read-count limits are separate settings. Apply changes when no tasks are active, by recreating the web container and restarting the worker:
 
 ```bash
 docker compose -f /srv/ont-qc/runtime/compose.yaml up -d --force-recreate web edge
 systemctl --user restart ont-qc-portal-worker.service
 ```
 
-On a four-vCPU host, set `shared_cpus: [1, 2, 3]` and `max_concurrent_jobs: 3` to reserve CPU 0 for the service. Each workflow can use all three CPUs. Each running job has one dedicated CPU. The dispatcher shares the remaining CPUs with active containers and reclaims them as new jobs start. The worker queues jobs beyond the pool size and checks memory and disk before admission. With an empty pool, `cores` sets the quota per job.
+On a four-vCPU host, set `shared_cpus: [1, 2, 3]` and `max_concurrent_jobs: 3` to keep CPU 0 for the service. Every running job has one CPU to itself. The dispatcher lends the CPUs that are left over to the running containers, so a single job can use all three, and takes them back as new jobs start. Jobs beyond the pool size wait in the queue, and the worker checks memory and disk before it starts one. If `shared_cpus` is empty, `cores` sets the CPU quota per job.
 
-CPU, memory, process count and per-file size are hard container limits. Aggregate work-directory size is checked periodically; use filesystem/project quotas as well if your deployment requires a strict aggregate disk limit.
+CPU, memory, process count and per-file size are hard limits enforced by the container. The total size of a work directory is only checked at intervals, so add a filesystem or project quota if you need a strict cap on disk use.
 
-Rate limits are not a substitute for institution-wide traffic filtering or DDoS protection. A submission code can restrict expensive analyses to invited users. Keep one Uvicorn process and one dispatcher per runtime; the in-memory HTTP concurrency and request-rate limits are per process. IPv6 application quotas use a /64 network to reduce address-rotation bypass. The edge also enforces global request and connection bounds before forwarding to the application. The hardened web container limits open file descriptors to 1,024 to bound connection overhead.
+These rate limits keep one client from crowding out the others. They do not replace network-level traffic filtering or DDoS protection. To keep expensive analyses for invited users, use a submission code. Run one Uvicorn process and one dispatcher per runtime, because the HTTP concurrency and request-rate limits are counted in memory, per process. For IPv6, application quotas apply to the /64 network, so rotating addresses within it does not get around them. The edge enforces its own global request and connection limits before anything reaches the application. The hardened web container allows at most 1,024 open file descriptors, which caps the cost of open connections.
 
-Admission quotas persist in SQLite, survive report deletion and service restarts, and retain pseudonymous counters for only 24 hours.
+Submission quotas are stored in SQLite, so deleting a report or restarting the service does not reset them. The counters are pseudonymous and are kept for only 24 hours.
 
 ## Retention and deletion
 
-Successful, failed and cancelled jobs all remove their uploaded reads and calculation directory. Only successful report artifacts and bounded administrator logs remain. No BAM/SAM/FASTQ or alignment intermediates are offered in report downloads. Expired reports and logs are removed automatically; the retained task tombstone has its email, original filename, configuration and client identifier removed. Users can request earlier report deletion from their task page. A service interruption fails the active task safely; queued tasks survive restart. An interrupted upload can be cancelled and resubmitted.
+When a job ends, whether it succeeded, failed or was cancelled, its uploaded reads and working directory are deleted. What remains is the report of a successful job and a size-limited administrator log. Report downloads contain no BAM, SAM, FASTQ or other alignment intermediates. Expired reports and logs are removed automatically, and the task record kept afterwards has no email address, original filename, configuration or client identifier. Users can delete a report earlier from its task page. If the service is interrupted, the running task is marked failed and queued tasks are still there after the restart. An interrupted upload can be cancelled and submitted again.
 
 ## References
 
@@ -133,10 +133,10 @@ Security design references: [OWASP denial of service](https://cheatsheetseries.o
 
 ## Submission data restriction
 
-The public portal must not receive human patient data (including de-identified patient data) or other sensitive or identifiable personal data. This applies to FASTQ files, custom BED files, filenames, and sample names. Users must actively check the separate data acknowledgment for each submission. Both `POST /api/jobs` and every file entry in `POST /api/batches` require the JSON boolean `data_policy_acknowledged: true`, in addition to `consent: true`. Missing, false, or non-boolean acknowledgments are rejected before job creation. Older clients must be updated. The acknowledgment is a user declaration; it does not inspect or certify the uploaded data.
+Do not send the public portal human patient data, even if de-identified, or any other sensitive or identifiable personal data. This covers FASTQ files, custom BED files, filenames and sample names. Users tick a separate data acknowledgment for every submission. In the API, `POST /api/jobs` and each file entry in `POST /api/batches` must include the JSON boolean `data_policy_acknowledged: true` as well as `consent: true`. A request where it is missing, false or not a boolean is rejected before any job is created, so older clients need updating. The acknowledgment records what the user declared; the server does not inspect the uploaded data.
 
-The public example-input manifest includes download checksums. Publication checks cover file types, sizes, index sets, report links and paths. HMAC authenticates private task and report links and pseudonymizes rate-limit identifiers.
+The manifest of the public example inputs includes download checksums. Before a report is published, its file types, sizes, index sets, links and paths are checked. Private task and report links are authenticated with HMAC, which is also used to pseudonymize the identifiers behind rate limits.
 
 ## Public service statistics
 
-`GET /api/statistics` returns only integer totals for running, queued, submitted, completed, failed, cancelled and earlier archived jobs. It never returns job identifiers, filenames, samples, email/IP addresses, reference selections, timestamps or private links. Terminal outcomes are retained as counts after private metadata is removed. Older expired rows whose outcomes are unavailable are counted as earlier archived jobs; their outcomes are not guessed.
+`GET /api/statistics` returns whole-number totals of running, queued, submitted, completed, failed, cancelled and earlier archived jobs, and nothing else: no job identifiers, filenames, samples, email or IP addresses, reference choices, timestamps or private links. When a job's private metadata is removed, its outcome is kept only as a count. Older expired jobs whose outcome is no longer known are counted as earlier archived jobs.

@@ -13,3 +13,11 @@ class MatrixTests(unittest.TestCase):
  def test_small_positive_not_rounded_to_zero(self):
   s=spike_matrix_html({'candidates':{'e':{}}},[{'scope_id':'lib01','spike_in_screened_reads':100000,'spike_in_species_counts':{'e':1}}],'s')
   self.assertIn('&lt;0.01%',s);self.assertIn('light amber',s)
+ def test_mixed_host_exclusion_applies_only_to_its_own_library(self):
+  panels = {'dm6': {'fly': {'status': 'HOST_NOT_DISTINGUISHABLE'}}, 'hg38': {'fly': {}, 'other': {}}}
+  libs = [dict(scope_name='lib01 · dm6', reference_assembly='dm6', spike_in_screened_reads=20, spike_in_species_counts={}),
+          dict(scope_name='lib02 · hg38', reference_assembly='hg38', spike_in_screened_reads=40, spike_in_species_counts={'fly': 1})]
+  page = spike_matrix_html({'candidates': panels['hg38']}, libs, 'mixed', panels=panels)
+  self.assertEqual(page.count('>N/A</td>'), 2)
+  self.assertEqual(page.count('>0%</td>'), 1)
+  self.assertIn('>2.50%</td>', page)

@@ -1,6 +1,7 @@
 rule prepare_library_units:
     input:
         fastqs=fastqs,
+        routing=lambda wc: [config["samples"][wc.sample]["routed_units"]] if config["samples"][wc.sample].get("routed_units") else [],
         script="workflow/scripts/ont_qc.py",
         analysis_modules=["workflow/scripts/qc_analysis.py", "workflow/scripts/library_sequences.py", "workflow/scripts/profile_data.py"],
         structure_script="workflow/scripts/library_structure.py",
@@ -33,6 +34,7 @@ rule prepare_library_units:
         index_variant_max_edit=int(PARAMS.get("index_variant_max_edit", 2)),
         index_variant_dominance_ratio=float(PARAMS.get("index_variant_dominance_ratio", 5.0)),
         expected_pairs=expected_index_pairs,
+        routing=lambda wc, input: ["--routed-units", input.routing[0]] if input.routing else [],
         structure=library_structure_config,
     conda:
         "../envs/ont-qc.yaml"
@@ -58,7 +60,7 @@ rule prepare_library_units:
           --index-variant-max-edit {params.index_variant_max_edit} \
           --index-variant-dominance-ratio {params.index_variant_dominance_ratio} \
           --expected-index-pairs '{params.expected_pairs}' \
-          --library-structure {params.structure:q} \
+          --library-structure {params.structure:q} {params.routing:q} \
           > {log} 2>&1
         """
 

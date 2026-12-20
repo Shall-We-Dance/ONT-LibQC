@@ -1,15 +1,17 @@
-# Refresh retained report presentation
+# Refresh saved reports
 
-`workflow/scripts/report_refresh.py` updates retained standalone report bundles
-without FASTQ, BAM, reference genomes or mapping tools. It regenerates the size
-and genomic profiles card from retained numerical data, updates the main report
-styles and tooltips, and removes the withdrawn RNA cohort panel. Other sections,
-analysis dates, versions, metrics and provenance remain intact.
+`workflow/scripts/report_refresh.py` brings saved report bundles up to the current
+presentation. It needs no FASTQ, BAM, reference genome or mapping tool. It redraws
+the size and genomic profiles card from the numbers saved with the report, updates
+the report styles and tooltips, and removes the withdrawn RNA cohort panel.
+Everything else stays as it was: other sections, analysis dates, versions, metrics
+and provenance.
 
 ## Inventory and preview
 
-Keep the inventory outside the repository. It contains private deployment paths.
-Use a bundle root containing `manifest.json`, `samples/`, `assets/` and `data/`:
+The inventory lists the reports to refresh. Keep it outside the repository, because
+it contains private deployment paths. Each entry points to a bundle root that
+contains `manifest.json`, `samples/`, `assets/` and `data/`:
 
 ```json
 {
@@ -20,50 +22,55 @@ Use a bundle root containing `manifest.json`, `samples/`, `assets/` and `data/`:
 }
 ```
 
-An optional `manifest_sha256` on each entry rejects an unexpected bundle version.
+Add `manifest_sha256` to an entry to make the refresh stop if the bundle is not the
+version you expect.
 
 ```sh
 python workflow/scripts/report_refresh.py --manifest /path/to/inventory.json
 ```
 
-The default is a dry run. It renders into a temporary sibling directory, checks
-all report links and sample counts, verifies that scientific records remain
-unchanged, and reports the changed filenames. Original report files stay intact.
-A sibling lock file prevents simultaneous refreshes by this command.
+Without `--apply` this is a dry run. It renders the report into a temporary
+directory next to the original, checks every report link and the sample counts,
+confirms that the scientific data are unchanged, and lists the files that would
+change. The original report is not touched. A lock file next to the report stops
+two refreshes from running at once.
 
 ## Apply and rollback
 
-Run as the report service account, or with permission to preserve its ownership.
-Use an idle publication window: the refresh lock does not stop workers, retention
-cleanup or another deployment. Each report is a separate transaction; earlier
-successful reports remain updated if a later inventory entry fails.
+Run the command as the report service account, or as a user who can keep that
+account's file ownership. Pick a time when nothing else is publishing reports: the
+lock only stops another refresh, not workers, retention cleanup or a deployment.
+Reports are refreshed one at a time. If one fails, the reports before it stay
+updated.
 
 ```sh
 python workflow/scripts/report_refresh.py --manifest /path/to/inventory.json --apply
 python workflow/scripts/report_refresh.py --rollback /path/to/retained-report /path/to/returned-backup
 ```
 
-After validation, the old directory becomes a uniquely named sibling backup and
-the staged directory takes its place. Publication failure restores the original.
-The rename pair can briefly make the report unavailable; schedule accordingly.
-The command detects changes made to the original while preparing the update.
-It preserves file ownership and rebuilds an existing `report.zip` with the same
-`report/` layout, excluding the ZIP itself. Rollback restores the entire previous
-bundle and ZIP, and retains the displaced version as another backup. Backups are
-private operational files: retain them outside published routes and delete them
-according to the original report's retention policy.
+Once the new version passes its checks, the old directory is renamed to a uniquely
+named backup next to it and the new one takes its place. If publishing fails, the
+original is put back. The report can be unavailable for a moment during the swap,
+so plan for that. If the original changes while the update is being prepared, the
+command stops and asks you to retry when the report is idle. File ownership is kept,
+and an existing `report.zip` is rebuilt with the same `report/` layout, without the
+ZIP itself. Rollback puts back the whole previous bundle and its ZIP, and keeps the
+version it replaced as another backup. Backups are private: keep them out of any
+published path and delete them when the original report's retention period ends.
 
-## Retained evidence and compatibility
+## Saved data and older reports
 
-New profiles use schema-versioned `*.profile.json` files containing means and SEM
-bounds computed directly from the deepTools matrix. SEM follows deepTools:
-population standard deviation across non-missing values divided by the square
-root of the total matrix row count. Missing bins remain missing. The reader checks
-axes and means against the retained TSV and rejects malformed or inconsistent
-sidecars. It never substitutes fabricated uncertainty.
+New reports save each profile as a versioned `*.profile.json` with the means and
+SEM bounds computed from the deepTools matrix. SEM is calculated as deepTools does:
+the population standard deviation of the non-missing values, divided by the square
+root of the number of matrix rows. Missing bins stay missing. When it reads one of
+these files, the refresh checks the axes and means against the saved TSV and rejects
+a file that is malformed or does not agree. Error bands are drawn only from saved
+values.
 
-New genomic-region figures retain `*.regions.json`. Historical bundles can still
-use their profile TSV plus validated SVG bands and embedded region metrics. If
-required numeric inputs or identifiable scope sections are absent, refresh fails
-before publication. It does not reanalyse missing data, reinterpret old metrics,
-or silently adopt a different genome/background.
+New genomic-region figures come with a `*.regions.json`. Older bundles without these
+files are refreshed from their profile TSV, the validated bands in their SVG and the
+region metrics embedded in the report. If the numbers a figure needs are missing, or
+a library's section cannot be identified, the refresh stops before publishing
+anything. It only redraws what was saved: nothing is reanalysed, old metrics keep
+their meaning, and the genome and background stay the ones the report was made with.

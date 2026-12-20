@@ -90,6 +90,7 @@ class Options(StrictModel):
     small_rna: Literal['auto', 'on', 'off'] = 'auto'
     small_rna_mapper: Literal['bowtie2', 'starlong'] = 'bowtie2'
     reference: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,32}$')
+    mixed_references: list[str] = Field(default_factory=list, max_length=8)
     mapper: Literal['auto','bowtie2','bwa-mem2','bwa-mem','minimap2','starlong'] = 'auto'
     spike_in: bool = True
     declared_spike_in: bool = False
@@ -146,10 +147,32 @@ class Options(StrictModel):
             if limits.get('warning_max',maximum)<limits.get('max',0): raise ValueError('Warning maximum is below pass maximum')
         return values
 
+    def reference_options(self):
+        return [self.model_copy(update={'reference': key, 'mixed_references': []})
+                for key in self.mixed_references]
+
     def check_catalog(self, catalog, *, require_regions_confirmation=False):
         refs = {r['id']:r for r in catalog['references']}
         ref = refs.get(self.reference)
         if not ref: raise ValueError('Reference is unavailable')
+        if self.mixed_references:
+            keys = self.mixed_references
+            if len(set(keys)) != len(keys) or len(keys) < 2 or keys[0] != self.reference:
+                raise ValueError('Choose at least two distinct genomes for a mixed library')
+            if self.assay == 'scrna':
+                raise ValueError('Choose one reference for Single cell')
+            if self.custom_regions or self.primary_chromosomes is not None or self.mapper != 'auto':
+                raise ValueError('Mixed libraries use the default mapper and chromosomes for each genome')
+            if self.pirna_lengths is not None or self.sirna_lengths is not None:
+                raise ValueError('Mixed libraries use the small RNA lengths for each genome')
+            for key in keys:
+                if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', key) or 'bowtie2' not in refs.get(key, {}).get('mappers', []):
+                    raise ValueError('Choose genomes with a Bowtie2 index for competitive screening')
+            for field in ('mycoplasma', 'spike_in'):
+                if field not in self.model_fields_set:
+                    setattr(self, field, all(refs[k].get(field) for k in keys))
+            for choice in self.reference_options():
+                choice.check_catalog(catalog)
         if self.small_rna_mapper != 'bowtie2' and (self.assay != 'rnaseq' or self.small_rna == 'off'):
             raise ValueError('Enable small RNA screening to choose its aligner')
         if self.assay != 'rnaseq' and (self.motif_analysis != 'auto' or self.small_rna != 'auto'):

@@ -83,7 +83,11 @@ def phase_targets(phase, cfg, options):
 
 
 def run_workflow(root, request, cfg, phase):
-    targets = phase_targets(phase, cfg, request['options'])
+    if phase == 'screen':
+        targets = [f"{cfg['output_dir']}/qc/species_composition/{request['options']['sample']}.json"]
+    else:
+        targets = [target for sample in cfg['samples']
+                   for target in phase_targets(phase, cfg, dict(request['options'], sample=sample))]
     if phase in ('prepare', 'full'):
         shutil.copy2(PIPELINE / 'Snakefile', root / 'Snakefile')
         shutil.copytree(PIPELINE / 'workflow', root / 'workflow', ignore=shutil.ignore_patterns('__pycache__'))
@@ -112,6 +116,18 @@ def run_phase(root, request, cfg, phase):
     if options['assay'] == 'scrna':
         if phase in ('align', 'full'):
             subprocess.run(scrna_command(root, request, cfg['scrna'], PIPELINE), cwd=root, check=True)
+    elif options.get('mixed_references'):
+        from ont_portal.mixed_genomes import route
+        if phase in ('prepare', 'full'):
+            run_workflow(root, request, cfg, 'prepare')
+        if phase in ('align', 'full'):
+            run_workflow(root, request, cfg, 'screen')
+            route(root, cfg, options['sample'])
+            (root / 'config.yaml').write_text(yaml.safe_dump(cfg, sort_keys=False))
+            if cfg['samples']:
+                run_workflow(root, request, cfg, 'align')
+        if phase in ('report', 'full') and cfg['samples']:
+            run_workflow(root, request, cfg, 'report')
     else:
         run_workflow(root, request, cfg, phase)
     result = {'ok': True, 'phase': phase, 'raw_reads': count}
@@ -121,6 +137,9 @@ def run_phase(root, request, cfg, phase):
         report=root/'report'
         if options['assay'] == 'scrna':
             package_scrna_report(root/'scrna', report, options['sample'], count)
+        if options.get('mixed_references'):
+            from ont_portal.mixed_genomes import finish_report
+            finish_report(root, report)
         (report/'.snakemake_timestamp').unlink(missing_ok=True)
         # Public reports contain only container-local paths and the submitted analysis settings.
         (report/'data/submission.json').write_text(json.dumps({'options':request['options'],'raw_reads':count},indent=2)+'\n')

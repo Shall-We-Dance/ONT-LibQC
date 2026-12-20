@@ -19,7 +19,7 @@ from species_composition import render as render_species
 from library_sequences import FAMILIES
 from library_scopes import detected_index_pairs
 from qc_analysis import build_sublibrary_gene_profile, read_numbers, read_scope_profiles, svg_bars, sam_primary_records, base_unit_id, json_dump, read_index_assignments, resolve_chromosome_sets, read_chrom_sizes, write_library_size_assets, write_karyoploter, load_gene_annotation
-from report_metrics import table_label_script, COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_overview_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
+from report_metrics import table_label_script, COLLISION_ROWS, contact_filter_details_html, display_value, fmt, traffic_overview_html, assay_reference_ranges, svg_contact_funnel, METRIC_META, scoped_matrix_html, scoped_table_html, REPORT_CSS, svg_contact_evidence, merged_reference_ranges, summary_overview_svg, REPORT_TOOLTIP_SCRIPT, metric_reading_html
 
 def library_structure_html(metric, adapter_summary=None, unit_rows=None, rna_summary=None):
     from report_library_structure import library_structure_html as render_structure
@@ -145,11 +145,20 @@ def screening_html(scopes, include_spike=True):
     Spike-in rows are left out when the report has its own spike-in section. With many sublibraries
     and no signal anywhere, one sentence replaces a table of zeros and the table folds.
     """
-    table = scoped_table_html(scopes, MYCOPLASMA_KEYS + (SPIKE_KEYS if include_spike else []), {})
     note = "<p class='muted'>Not configured = not run. No signal detected applies only to the screened inserts."
     note += (" Foreign-sequence hits may include spike-in.</p>" if include_spike else "</p>")
-    clear = all(scope.get("mycoplasma_qualifying_reads") == 0 and (scope.get("mycoplasma_screened_reads") or 0) > 0 for scope in scopes)
-    if len(scopes) - 1 > WIDE_SCOPES and clear:
+    clear = all(scope.get("mycoplasma_qualifying_reads") == 0
+                and (scope.get("mycoplasma_screened_reads") or 0) > 0
+                and scope.get("mycoplasma_status") == "NOT_DETECTED_AT_THIS_DEPTH"
+                for scope in scopes)
+    if len(scopes) > 1 and clear and not include_spike:
+        table = scoped_matrix_html(scopes[1:], MYCOPLASMA_KEYS, {}, summary=True)
+        if len(scopes) - 1 <= WIDE_SCOPES:
+            note = f"<p class='muted'>No Mycoplasma signal in {scopes[0]['mycoplasma_screened_reads']:,} screened inserts.</p>"
+    else:
+        keys = MYCOPLASMA_KEYS + (SPIKE_KEYS if include_spike else [])
+        table = scoped_table_html(scopes, keys, {}, library_rows=True)
+    if len(scopes) - 1 > WIDE_SCOPES and clear and not include_spike:
         screened = scopes[0]["mycoplasma_screened_reads"]
         body = (f"<p class='screen-clear'><span class='light green' aria-hidden='true'></span>No Mycoplasma signal in the total library "
                 f"or in any of {len(scopes) - 1:,} sublibraries ({screened:,} inserts screened).</p>"
@@ -384,7 +393,7 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     from report_sublibrary import render_sublibrary_composition
     mixture_html = render_sublibrary_composition(metric)
     ont_keys=["raw_reads","sequencing_yield_call","mean_read_q","raw_median_bp","raw_n50_bp","complete_read_rate"]
-    library_keys=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["outer_complete_units","outer_complete_unit_rate","index_assignment_rate","index_ambiguous_fraction","index_unassigned_fraction","unreconstructed_probable_dimer_reads","adapter_dimer_unit_rate","concatemer_rate","insert_median_bp","library_units","units_per_complete_read","mappable_library_units","canonical_adapter_dimer_units","probable_adapter_dimer_units","adapter_dimer_rate","raw_structure_dimer_rate","adapter_dimer_call","primary_mapping_rate"]
+    library_keys=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["outer_complete_units","outer_complete_unit_rate","index_assignment_rate","index_ambiguous_fraction","index_unassigned_fraction","unreconstructed_probable_dimer_reads","adapter_dimer_unit_rate","concatemer_rate","insert_median_bp","library_units","units_per_complete_read","mappable_library_units","canonical_adapter_dimer_units","probable_adapter_dimer_units","adapter_dimer_rate","raw_structure_dimer_rate","primary_mapping_rate"]
     if metric["assay"]=="chromatin":
         type_specific_keys=[*COLLISION_ROWS,"collision_contributing_molecules","usable_fragments","usable_fragment_rate","mitochondrial_fraction"]
         type_specific_title="Chromatin QC"
@@ -394,9 +403,9 @@ def render_sample_report(sample, cfg, out, report_params, prior_provenance, anno
     else:
         type_specific_keys=["unique_valid_contacts","cis_ratio","long_range_cis_fraction","valid_contact_rate"]
         type_specific_title="Micro-C QC"
-    ont_table=scoped_table_html(scopes,ont_keys,ranges)
-    library_key_metrics=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["adapter_dimer_call","adapter_dimer_rate","insert_median_bp","outer_complete_unit_rate","index_assignment_rate","primary_mapping_rate","mappable_library_units"]
-    library_primary_table=scoped_table_html(scopes,library_key_metrics,ranges)
+    ont_table=scoped_table_html(scopes,ont_keys,ranges, library_rows=True)
+    library_key_metrics=(["scope_unit_fraction"] if metric.get("sub_libraries") else [])+["adapter_dimer_rate","insert_median_bp","outer_complete_unit_rate","index_assignment_rate","primary_mapping_rate","mappable_library_units"]
+    library_primary_table=scoped_table_html(scopes,library_key_metrics,ranges, library_rows=True)
     library_table=scoped_table_html(scopes,[key for key in library_keys if key not in library_key_metrics],ranges)
     type_specific_table=scoped_table_html(scopes,type_specific_keys,ranges)
     funnel_details = contact_filter_details_html(scopes) if metric['assay'] == 'microc' else ''

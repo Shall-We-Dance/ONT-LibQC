@@ -31,8 +31,8 @@ RNA regressions cover STARlong admission and memory reservation, per-sublibrary
 UMI trimming, source attribution, strand and splice evidence, low-depth metaplots,
 HOMER result handling and screening visibility. Set `HOMER2` to a HOMER 5.1
 `homer2` executable to include the planted-motif integration test; CI skips that
-external-tool test when HOMER is unavailable. Browser CI also checks RNA/CLIP
-default screens, opt-out persistence and reference availability.
+external-tool test when HOMER is unavailable. Browser CI also checks RNA motif and small RNA screening defaults,
+assay switching and reference availability.
 
 Report presentation maintenance:
 

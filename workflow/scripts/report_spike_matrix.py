@@ -41,18 +41,23 @@ MATRIX_CSS = """
 """
 
 
-def spike_matrix_html(screen, sublibraries, sample, note=''):
+def spike_matrix_html(screen, sublibraries, sample, note='', *, panels=None):
     candidates = screen.get('candidates', {})
     headers = ''.join('<th scope="col" title="'+html.escape(c.get('label', key), quote=True)+'">'+html.escape(SHORT_NAMES.get(c.get('label', key), c.get('label', key)))+'</th>' for key,c in candidates.items())
     rows, flagged = [], []
+    label_style = 'overflow-wrap:anywhere' if panels is not None else 'white-space:nowrap'
     for lib in sublibraries:
         n = lib.get('spike_in_screened_reads')
         counts = lib.get('spike_in_species_counts')
         cells = []
         signal = False
-        for key,candidate in candidates.items():
+        panel = candidates if panels is None else panels.get(lib['reference_assembly'], {})
+        for key in candidates:
+            candidate = panel.get(key)
             count = (counts or {}).get(key, 0)
-            if candidate.get('status') == 'HOST_NOT_DISTINGUISHABLE':
+            if candidate is None:
+                value, color, tip = 'N/A', 'gray', 'Candidate not screened for this reference.'
+            elif candidate.get('status') == 'HOST_NOT_DISTINGUISHABLE':
                 value, color, tip = 'N/A', 'gray', 'Same species as the host; spike-in cannot be distinguished.'
             elif not n or counts is None:
                 value, color, tip = 'N/A', 'gray', 'No screened inserts or per-candidate evidence available.'
@@ -64,7 +69,7 @@ def spike_matrix_html(screen, sublibraries, sample, note=''):
                 tip = f'{count:,} / {n:,} screened inserts in this sublibrary.'
             cells.append('<td style="white-space:nowrap;font-variant-numeric:tabular-nums" title="'+html.escape(tip,quote=True)+'"><span class="light '+color+'" aria-hidden="true" style="display:inline-block;margin-right:7px"></span>'+html.escape(value)+'</td>')
         label = html.escape(str(lib.get('scope_name',lib.get('scope_id',''))))
-        rows.append('<tr><th scope="row" style="white-space:nowrap">'+label+'</th><td>'+ (f'{n:,}' if n is not None else 'N/A')+'</td>'+''.join(cells)+'</tr>')
+        rows.append('<tr><th scope="row" style="'+label_style+'">'+label+'</th><td>'+ (f'{n:,}' if n is not None else 'N/A')+'</td>'+''.join(cells)+'</tr>')
         if signal:
             flagged.append(rows[-1])
 

@@ -178,6 +178,9 @@ class Worker:
         subprocess.run(['docker','rm','-f','ont-qc-job-'+jid],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
 
     def memory_for(self, options):
+        if getattr(options, 'mixed_references', None):
+            # Alignments share the single portal_slot and run sequentially.
+            return max(self.memory_for(choice) for choice in options.reference_options())
         required=memory_bytes(self.memory)
         ref=self.catalog['references'][options.reference]
         mapper=resolve_mapper(options.mapper,options.assay,ref)
