@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=69"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Help · ONT-LibQC</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css?v=70"><script src="/static/cite.js?v=2" defer></script></head><body class="document-page"><header class="topbar document-topbar"><a class="brand" href="/"><img src="/static/mark.svg" width="34" height="34" alt=""><span>ONT<span class="brand-light">-LibQC</span></span></a><nav aria-label="Main navigation"><a href="/">New analysis</a><a href="/example/index.html">Example reports</a><a href="/help" aria-current="page">Help</a><a href="https://github.com/Shall-We-Dance/ONT-LibQC" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository (opens in a new tab)">GitHub <span aria-hidden="true">↗</span></a></nav><a class="lab-button" href="https://jongminkimlab.org/" target="_blank" rel="noopener noreferrer" aria-label="Jongmin Kim Lab (opens in a new tab)"><span class="lab-name-long">Jongmin Kim Lab</span><span class="lab-name-short" aria-hidden="true">Kim Lab</span><span aria-hidden="true">↗</span></a></header><main class="document-main"><div class="page-heading"><h1>Help</h1><p>Prepare your files, choose settings, and read the results.</p></div>
 <nav class="help-nav" aria-label="Help topics"><a href="#uses">Library checks</a><a href="#quick-start">Quick start</a><a href="#input">Input files</a><a href="#settings">Settings</a><a href="#results">Results</a><a href="#limits">Limits &amp; privacy</a><a href="#troubleshooting">Troubleshooting</a><a href="#contact">Contact</a><a href="#cite">Citation</a></nav>
 <section class="panel help-section" id="uses" aria-labelledby="uses-title">
   <h2 id="uses-title">What can I check with ONT-LibQC?</h2>
@@ -166,74 +166,6 @@
 </section>
 <section class="panel help-section" id="input"><h2>Input files</h2>
 <p>Use shallow ONT sequencing to check your library before deep Illumina sequencing (<a href="https://www.biorxiv.org/content/10.64898/2026.10.19.760194v1#F1">Fig.&nbsp;1A</a>).</p>
-<ol class="input-flow" aria-label="From library aliquot to ONT-LibQC">
-  <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true">
-      <path fill="#85a8ca" d="M51 45H40q-5 0-7-5l-4-10 6-2 4 10h12Z"/>
-      <g transform="rotate(-35 28 27)">
-        <rect x="13" y="18" width="30" height="14" rx="3" fill="#b6cee5"/>
-        <rect x="7" y="15" width="42" height="8" rx="2" fill="#668db8"/>
-      </g>
-      <path fill="#c3d9ed" d="M45 43h42l-2 36-15 30q-4 6-8 0L47 79Z"/>
-      <path fill="#efa948" d="M47 73h38v6l-15 30q-4 6-8 0L47 79Z"/>
-      <path fill="#789ec5" d="M75 51h11v3H75zm4 7h7v3h-7zm-5 7h12v3H74Z"/>
-      <rect x="41" y="38" width="50" height="8" rx="2" fill="#668db8"/>
-      <g transform="translate(68 31) rotate(70)">
-        <path fill="#86abcd" d="M-1 0l-4-23v-14H5v14L1 0Z"/>
-        <rect x="-3" y="-70" width="6" height="15" fill="#86abcd"/>
-        <rect x="-7" y="-75" width="14" height="6" rx="2" fill="#36598b"/>
-        <path d="M-7-31H7v-6l4-5v-16q0-4-4-4H-7q-4 0-4 4v16l4 5Z" fill="#36598b"/>
-        <rect x="-4" y="-56" width="8" height="12" rx="1" fill="#c3d9ed"/>
-      </g>
-      <path d="M68 34q-11 15 0 15t0-15Z" fill="#efa948"/>
-    </svg>
-    <span>Library aliquot</span>
-  </li>
-  <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true">
-      <path fill="#486a93" d="M125 62q16 4 16-7 0-7-12-10-14-3-14-16 0-22 38-11l-2 6q-30-9-30 5 0 8 12 11 14 3 14 15 0 19-24 13Z"/>
-      <g transform="translate(23 20) rotate(14)">
-        <rect x="101" y="18" width="16" height="18" rx="3" fill="#36598b"/>
-        <rect width="110" height="55" rx="9" fill="#a9c6e2"/>
-        <rect x="33" y="7" width="70" height="41" rx="6" fill="#318c94"/>
-        <path fill="#96d5d3" d="M42 20h21v3H42zm0 6h21v3H42zm0 6h21v3H42Z"/>
-        <circle cx="83" cy="27.5" r="11" fill="#d6f2ef"/>
-        <circle cx="83" cy="27.5" r="5" fill="#236c79"/>
-        <rect x="8" y="14" width="18" height="27" rx="4" fill="white"/>
-        <circle cx="17" cy="27.5" r="4" fill="#23a28e"/>
-      </g>
-    </svg>
-    <span>Shallow ONT sequencing</span>
-  </li>
-  <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true">
-      <rect x="41" y="19" width="66" height="84" rx="4" fill="#82a6cc" transform="rotate(-12 74 61)"/>
-      <path d="M55 14h43l18 18v70q0 4-4 4H55q-4 0-4-4V18q0-4 4-4Z" fill="#d2e4f5"/>
-      <path d="M98 14v15q0 3 3 3h15Z" fill="#82a6cc"/>
-      <rect x="61" y="27" width="23" height="5" rx="2" fill="#789ec5"/>
-      <path fill="#5681b6" d="M61 42h45v5H61zm0 10h35v5H61zm0 10h40v5H61Z"/>
-      <path fill="#efa948" d="M72 42h11v5H72zm16 10h8v5h-8zm-27 10h8v5h-8Z"/>
-      <path fill="#259794" d="M92 42h10v5H92zm-27 10h13v5H65zm18 10h11v5H83Z"/>
-      <rect x="60" y="75" width="64" height="23" rx="4" fill="#36598b"/>
-      <text x="92" y="91" fill="white" text-anchor="middle" font-size="14" font-weight="700">FASTQ</text>
-    </svg>
-    <span>ONT FASTQ or FASTQ.gz</span>
-  </li>
-  <li>
-    <svg viewBox="0 0 160 120" aria-hidden="true">
-      <path d="M68 85h24l3 16H65Z" fill="#a9c6e2"/>
-      <rect x="54" y="100" width="52" height="6" rx="3" fill="#668db8"/>
-      <rect x="17" y="14" width="126" height="76" rx="6" fill="#d2e4f5"/>
-      <path d="M17 33V20q0-6 6-6h114q6 0 6 6v13Z" fill="#36598b"/>
-      <g fill="white">
-        <circle cx="27" cy="23.5" r="2"/><circle cx="35" cy="23.5" r="2"/><circle cx="43" cy="23.5" r="2"/>
-        <rect x="37" y="43" width="86" height="37" rx="4"/>
-      </g>
-      <path d="M80 48 68 60h9v7h6v-7h9ZM65 65h4v6h22v-6h4v10H65Z" fill="#25888b"/>
-    </svg>
-    <span>Upload to ONT-LibQC</span>
-  </li>
-</ol>
 <dl class="help-definitions">
 <dt>1. Get your FASTQ file</dt><dd>Send your library to an Oxford Nanopore (ONT) sequencing provider. If you use <a href="https://plasmidsaurus.com/amplicon">Plasmidsaurus</a>, choose <strong>Premium PCR</strong>. Ask for the basecalled reads in FASTQ format. Your provider may have the file ready within a few days.</dd>
 <dt>2. Upload your reads</dt><dd>Open <a href="/">New analysis</a> and select your <code>.fastq</code>, <code>.fq</code>, <code>.fastq.gz</code> or <code>.fq.gz</code> file. You can upload compressed files directly.</dd>
