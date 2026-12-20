@@ -267,7 +267,7 @@ function addFiles(incoming) {
       node('h3', {}, 'RNA analysis'),
       node('div', {class: 'fields'},
         node('div', {}, control('Sequence motif analysis', entry.motifMode),
-          node('p', {class: 'field-note'}, 'Auto runs HOMER for libraries with GRIP/eCLIP X1 barcode evidence. Choose On for other CLIP libraries.')),
+          node('p', {class: 'field-note'}, 'Auto runs HOMER for CLIP libraries with X1 barcode evidence. Choose On for other CLIP libraries.')),
         node('div', {}, control('Small RNA screening', entry.smallMode),
           node('p', {class: 'field-note'}, 'Auto checks for libraries where at least half the inserts are 18–35 nt (minimum 50 short inserts).'))),
       node('div', {class: 'fields rna-mapper'},
