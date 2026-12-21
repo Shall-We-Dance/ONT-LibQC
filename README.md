@@ -14,11 +14,9 @@ With the relevant reference panels, you can also [check species composition](doc
 
 | Library type | What to look for |
 | --- | --- |
-| **Chromatin** (ATAC-seq, ChIP-seq, CUT&RUN, CUT&Tag) | Compare enrichment across promoters and gene bodies. Inspect coverage around transcription start and end sites or regions from your own BED file. |
-| **Micro-C** | Assess digestion from MNase fragment sizes and inspect ligation junctions. Follow pairs through filtering and compare cis and trans contacts. |
+| [**Chromatin**](docs/CHROMATIN_QC.md) (ATAC-seq, ChIP-seq, CUT&RUN, CUT&Tag) | Compare enrichment across promoters and gene bodies. Inspect coverage around transcription start and end sites or regions from your own BED file. |
+| [**Micro-C**](docs/MICROC_QC.md) | Assess digestion from MNase fragment sizes and inspect ligation junctions. Follow pairs through filtering and compare cis and trans contacts. |
 | [**RNA**](docs/RNA_BETA.md) (Beta) | Compare RNA family proportions, check ribosomal RNA abundance and inspect coverage across the 5′ UTR, coding sequence and 3′ UTR. |
-| [**Small RNA**](docs/RNA_BETA.md#small-rna) (within RNA, Beta) | Compare insert lengths by RNA class and sublibrary. Explore mature miRNAs, piRNA candidates and siRNA-like sequences. |
-| [**CLIP-seq**](docs/RNA_BETA.md#sequence-motif-analysis) (within RNA, Beta) | Examine RNA composition, strand bias, insert endpoints and enriched sequence motifs. |
 | [**Single cell**](docs/SC_RECOGNITION.md) (Beta) | Detect scRNA-seq, scATAC-seq or spatial transcriptomics. Inspect barcode recovery, gene and UMI counts, ATAC fragments and TSS enrichment, or spatial maps as applicable. |
 
 ## Try it online
@@ -59,8 +57,6 @@ The default target is `all`. Start with [config.example.yaml](config.example.yam
 | `params` / `qc_reference_ranges` | Analysis settings and local cutoffs; [metric definitions](workflow/scripts/metric_definitions.json) |
 | `tools` | Optional executable overrides; otherwise tools are found on `PATH` |
 
-**BWA-MEM2 is the default Micro-C aligner.** To use classic BWA-MEM instead, set `mapper: bwa-mem` for the sample and point `bwa_index` at an index built with `bwa index`. The aligner you choose is used throughout: end mapping, full-insert ligation analysis and Pairtools. On a portal, the operator can change the default for a reference with `microc_mapper`.
-
 <details>
 <summary>Index reuse and memory settings</summary>
 
@@ -82,21 +78,6 @@ When the workflow finishes, open `report/index.html`. To share a report, send th
 | `report/assets/` | Figures and figure source tables |
 | `report/data/` | QC metrics, adapter/index tables, screening results and analysis settings |
 | `report/downloads.html` | Links to all report data |
-
-You can add more BED files to a Chromatin report in the browser. Choose a plot mode, confirm that the coordinates match the reference, then select **Draw metaplot**. The plot from the BED you submitted stays on the page for comparison. New plots exist only in your browser and are not added to the report ZIP, so export them before you leave the page.
-
-<details>
-<summary>Chromatin alignment</summary>
-
-Bowtie2 runs in local mode. By default an alignment needs MAPQ ≥20, at least 30 aligned bases and ≥80% of the insert aligned. A foldback at the end of an insert is trimmed only if the trimmed insert then aligns end to end at the same locus. Percentages are still calculated over all recovered units.
-
-</details>
-
-### Micro-C interpretation
-
-Pairtools analyzes the two ends of each insert (at most 150 bp each; they can overlap), using fastp and the configured BWA aligner. It adds to the report's own contact and full-insert analyses. Percentages are out of all parsed pairs, including DD, WW and Other; reads removed by fastp are listed separately.
-
-DD counts pairs with the same coordinates at the depth you sequenced. It is not an estimate of PCR duplication or library complexity. Counts, fractions, settings and per-unit pair types are in `report/data/pairtools/`, and the categories are defined in the [Pairtools documentation](https://pairtools.readthedocs.io/en/latest/parsing.html). The promoter / gene body / distal bars appear only in Chromatin reports.
 
 ### Working files
 
@@ -139,10 +120,3 @@ Liu, H., & Kim, J. J. (2026). *ONT-LibQC: rapid quality control of chromatin ass
 ## License
 
 [MIT License](LICENSE).
-
-## Single cell (Beta)
-
-Select **Single cell** for [scRNA-seq](docs/SCRNA_QC.md), [scATAC-seq](docs/SCATAC_QC.md) or [spatial transcriptomics](docs/SPATIAL_QC.md).
-[Automatic recognition](docs/SC_RECOGNITION.md) requires the verified STARlong reference, Bowtie 2 index, chromosome sizes and the full barcode set.
-Run `python workflow/scripts/ont_qc.py prepare-sc-barcodes --out BARCODE_DIR` from the project root and refresh the portal catalog with `enable-scrna` using that directory.
-References with only the original scRNA resources retain the scRNA-seq workflow.
