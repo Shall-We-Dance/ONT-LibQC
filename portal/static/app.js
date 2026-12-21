@@ -692,9 +692,15 @@ async function init() {
     catalog = await api('/api/catalog');
     $('upload-limit').textContent = 'FASTQ / FASTQ.gz · ' + bytes(catalog.max_upload_bytes) + ' per file · up to ' + catalog.max_files + ' files';
     $('pipeline-link').href = catalog.pipeline_url;
-    $('large-file-note').textContent = 'Up to ' + catalog.max_reads.toLocaleString() + ' reads per file and ' + bytes(catalog.max_expanded_bytes) + ' after decompression.';
+    $('large-file-note').textContent = 'Larger than ' + bytes(catalog.max_upload_bytes) +
+      '? Run the pipeline locally. Gzip files must also expand to at most ' + bytes(catalog.max_expanded_bytes) +
+      '. Online analyses are limited to ' + catalog.max_reads.toLocaleString() + ' reads per file.';
     $('retention').textContent = catalog.retention_days + ' days';
-    if (!catalog.mail_enabled) $('email-note').textContent = 'Email is off on this server. Use your private task link to collect results.';
+    if (catalog.mail_enabled) {
+      $('privacy-delivery-note').textContent += ' If you provide an email, we’ll also send them when all files finish.';
+    } else {
+      $('email-note').textContent = 'Email is off on this server. Use your private task link to collect results.';
+    }
     $('code-field').hidden = !catalog.submission_key_required; $('submission-code').required = catalog.submission_key_required;
     updateCount();
     const example = new URLSearchParams(location.search).get('example');
