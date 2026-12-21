@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from .report_download import archive_filename
+from .navigation import with_navigation
 from .schema import SAFE_NAME
 from .short_links import KEY
 from .http_access import JOB_ID
@@ -108,7 +109,11 @@ def register(api, s, store, access, example_inputs):
 
 
     @api.get('/example/{file:path}')
-    async def example(file:str): return safe_report(s.examples,file or 'index.html')
+    async def example(file:str):
+        if file in ('', 'index.html'):
+            return safe_report(s.examples, 'index.html', page_transform=lambda page:
+                               with_navigation(s.static, page, '/example/index.html'))
+        return safe_report(s.examples, file)
 
 
     return authorized_report_image

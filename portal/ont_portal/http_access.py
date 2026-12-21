@@ -96,6 +96,8 @@ def access_services(s, store):
                 return attr+'='+quote+html.escape(target,quote=True)+quote
             body=re.sub(r"\b(href|src)\s*=\s*(['\"])(.*?)\2",local_link,online_report_links(path.read_text(),file),flags=re.I)
             return HTMLResponse(page_transform(body) if page_transform else body)
+        if path.suffix == ".html" and page_transform:
+            return HTMLResponse(page_transform(path.read_text()))
         return FileResponse(path,media_type=media)
 
 

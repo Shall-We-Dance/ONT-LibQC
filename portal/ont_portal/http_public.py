@@ -3,6 +3,7 @@ import re
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
+from .navigation import document
 from .schema import schema_payload
 
 def register(api, s, store, access, example_inputs):
@@ -34,11 +35,11 @@ def register(api, s, store, access, example_inputs):
 
 
     @api.get('/help')
-    async def help_page(): return FileResponse(s.static/'help.html',media_type='text/html')
+    async def help_page(): return document(s.static, 'help.html', '/help')
 
 
     @api.get('/license')
-    async def license_page(): return FileResponse(s.static/'license.html',media_type='text/html')
+    async def license_page(): return document(s.static, 'license.html')
 
 
     @api.get('/LICENSE')

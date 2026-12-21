@@ -722,6 +722,3 @@ async function pollTasks() {
 }
 setTimeout(pollTasks, 10000);
 init();
-
-
-window.ONTServerStatus({ $, node });

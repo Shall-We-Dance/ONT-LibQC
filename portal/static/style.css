@@ -2429,10 +2429,6 @@ button.structure-block:hover {
   flex-direction: column;
 }
 
-.document-topbar {
-  grid-template-columns: auto minmax(0,1fr) auto;
-}
-
 .document-main {
   flex: 1;
   width: 100%;
@@ -2597,10 +2593,6 @@ button.structure-block:hover {
 }
 
 @media (max-width:740px) {
-  .document-topbar {
-    grid-template-columns: minmax(0,1fr) auto;
-  }
-
   .document-page footer {
     width: auto;
   }
@@ -3349,8 +3341,7 @@ button.structure-block:hover {
 
 }
 
-.names-topbar { display: flex; flex-direction: row; justify-content: space-between; gap: 12px }
-.names-topbar #back { color: var(--blue); font-weight: 600; font-size: 14px }
+.names-editor #back { display: inline-block; margin-bottom: 12px; color: var(--blue); font-weight: 600; font-size: 14px }
 .names-editor { max-width: 850px; margin: clamp(18px, 4vw, 48px) auto; padding: 0 16px }
 .names-editor .panel { padding: clamp(16px, 3vw, 32px) }
 .names-editor h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.2 }
