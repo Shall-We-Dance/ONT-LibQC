@@ -3,7 +3,7 @@ import json
 import time
 
 from fastapi import HTTPException, Request
-from fastapi.responses import FileResponse
+from .navigation import document
 
 from .short_links import KEY
 from .sublibrary_names import report_sample, scope_catalog, validate_names
@@ -25,7 +25,7 @@ def register(api, s, store, access):
     async def editor(key: str):
         if not KEY.fullmatch(key):
             raise HTTPException(404)
-        return FileResponse(s.static/'sublibrary-names.html')
+        return document(s.static, 'sublibrary-names.html')
 
     @api.get('/api/sublibrary-names/{key}')
     def get_names(key: str):

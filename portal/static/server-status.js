@@ -1,8 +1,14 @@
 /* Public aggregate counts; independent of private task state. */
-window.ONTServerStatus = function ({ $, node }) {
+(() => {
+const $ = id => document.getElementById(id);
+function message(text) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  $('jobs-history-chart').replaceChildren(p);
+}
 function drawJobHistory(history, total) {
   const container = $('jobs-history-chart');
-  if (!history.length) { container.replaceChildren(node('p', {}, 'No jobs yet.')); return; }
+  if (!history.length) { message('No jobs yet.'); return; }
   const day = 86400000;
   const values = history.map(point => ({time: Date.parse(point.date + 'T00:00:00Z'), total: point.total}));
   const start = values[0].time - day;
@@ -61,11 +67,10 @@ async function refreshServerStatus() {
     drawJobHistory(data.history, data.total);
   } catch {
     for (const key of keys) $('jobs-' + key).textContent = '—';
-    $('jobs-history-chart').replaceChildren(node('p', {}, 'History is temporarily unavailable.'));
+    message('History is temporarily unavailable.');
   }
   $('jobs-queued-mobile').textContent = $('jobs-queued').textContent;
   setTimeout(refreshServerStatus, document.hidden ? 60000 : 15000);
 }
 refreshServerStatus();
-
-};
+})();

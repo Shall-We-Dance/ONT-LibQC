@@ -189,6 +189,15 @@ with tempfile.TemporaryDirectory() as directory:
                         for route,active in [('/','New analysis'),('/help','Help'),('/license',None),('/example/index.html','Example reports')]:
                             page.goto(origin+route,wait_until='load')
                             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),(engine,width,route,'overflow')
+                            expect(page.locator('#jobs-running')).to_have_text('0')
+                            boxes = [page.locator(selector).bounding_box() for selector in
+                                     ('.topbar', '.brand img', '.lab-button', '#server-status')]
+                            if route == '/':
+                                home_boxes = boxes
+                            assert boxes == home_boxes, (engine, width, route, boxes, home_boxes)
+                            page.locator('#server-status summary').click()
+                            expect(page.locator('#jobs-total')).to_be_visible()
+                            page.keyboard.press('Escape')
                             source_links=page.locator(f'.topbar nav a[href="{SOURCE_URL}"]')
                             assert source_links.count() and any(link.is_visible() for link in source_links.all()),(engine,width,route,'source link')
                             for link in source_links.all():
